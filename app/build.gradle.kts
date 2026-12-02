@@ -26,14 +26,12 @@ android {
             buildConfigField("String", name, "\"" + (secret(name)?.takeIf { it.isNotBlank() } ?: default).replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
         cfg("KM_MAIL_TO", "vyskovepraceandel@gmail.com")
         cfg("KM_EMPLOYEE", "Jan Wáclav")
-        cfg("KM_SMTP_HOST", "")
+        cfg("KM_SMTP_HOST", "smtp.gmail.com")
         cfg("KM_SMTP_PORT", "465")
         cfg("KM_SMTP_SECURITY", "SSL")
-        cfg("KM_SMTP_USER", "")
+        cfg("KM_SMTP_USER", "vyskovepraceandel@gmail.com")
         cfg("KM_SMTP_PASSWORD", "")
         cfg("KM_MAIL_FROM", "")
-        // Zkušební odesílání bez hesla: přeposílací služba FormSubmit (příjemce jednou potvrdí odkaz v e-mailu)
-        cfg("KM_RELAY_URL", "https://formsubmit.co/ajax/vyskovepraceandel@gmail.com")
     }
 
     buildFeatures {

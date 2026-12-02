@@ -28,10 +28,8 @@ data class SmtpConfig(
     val to: List<String>,
     /** Skrytá kopie odesílateli – zaměstnanec má doklad o odeslání. */
     val bccSelf: Boolean = true,
-    /** Odesílání přes HTTPS přeposílací službu (bez hesla k e-mailu), např. FormSubmit. Je-li zadáno, SMTP se nepoužije. */
-    val relayUrl: String? = null,
 ) {
-    fun isComplete(): Boolean = if (relayUrl != null) relayUrl.startsWith("https://") && to.isNotEmpty() else host.isNotBlank() && port in 1..65535 && from.contains('@') &&
+    fun isComplete(): Boolean = host.isNotBlank() && port in 1..65535 && from.contains('@') &&
         to.isNotEmpty() && to.all { it.contains('@') } && username.isNotBlank() && password.isNotEmpty()
 }
 

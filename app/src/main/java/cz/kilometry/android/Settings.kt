@@ -27,20 +27,12 @@ object Settings {
             to = EMPLOYER_EMAIL.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
             bccSelf = false,
         )
-        if (cfg.isComplete()) return cfg
-        // bez firemního účtu: zkušební přeposílací služba
-        val relay = BuildConfig.KM_RELAY_URL.trim()
-        if (relay.isNotEmpty()) {
-            val r = SmtpConfig("", 443, SmtpSecurity.SSL_TLS, "", "", "", listOf(EMPLOYER_EMAIL), bccSelf = false, relayUrl = relay)
-            if (r.isComplete()) return r
-        }
-        return null
+        return if (cfg.isComplete()) cfg else null
     }
 
     /** Technickou chybu odeslání převede na větu, které rozumí každý. */
     fun plainError(e: String?): String = when {
         e == null -> "Odešle se, jakmile to půjde."
-        e.contains("potvrzení", true) -> "Firma ještě musí jednou potvrdit odesílání v e-mailu. Přehled odejde hned potom."
         e.contains("není nastaveno", true) -> "Firma ještě nedokončila nastavení odesílání – přehled odejde hned potom."
         e.contains("Přihlášení", true) || e.contains("535") -> "Odesílací e-mail firmy nepřijal heslo. Dejte prosím vědět v kanceláři."
         e.contains("spojení", true) || e.contains("connect", true) || e.contains("host", true) -> "Telefon nemá internet. Odešle se, jakmile bude připojení."
