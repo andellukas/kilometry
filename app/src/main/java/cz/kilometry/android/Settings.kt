@@ -21,7 +21,8 @@ object Settings {
             port = BuildConfig.KM_SMTP_PORT.toIntOrNull() ?: 465,
             security = if (BuildConfig.KM_SMTP_SECURITY.equals("STARTTLS", true)) SmtpSecurity.STARTTLS else SmtpSecurity.SSL_TLS,
             username = BuildConfig.KM_SMTP_USER,
-            password = BuildConfig.KM_SMTP_PASSWORD,
+            // heslo aplikace Google se zobrazuje s mezerami („abcd efgh …“) – ty k němu nepatří
+            password = if (BuildConfig.KM_SMTP_HOST.contains("gmail", true)) BuildConfig.KM_SMTP_PASSWORD.replace(" ", "") else BuildConfig.KM_SMTP_PASSWORD,
             from = BuildConfig.KM_MAIL_FROM.ifBlank { BuildConfig.KM_SMTP_USER },
             to = EMPLOYER_EMAIL.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
             bccSelf = false,

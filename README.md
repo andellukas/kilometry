@@ -36,7 +36,7 @@ Běží na pozadí i při zamčeném telefonu, bez internetu, bez serveru a bez 
 | Baterie | GPS svítí jen při jízdě a krátce při ověřování pohybu. V klidu jen hardwarový senzor. |
 | Soukromí | Soukromé jízdy zaměstnavatel nedostane vůbec – ani trasu, ani počet, ani kilometry. |
 | Výpadky měření | Nic se nedopočítává. Každý výpadek se eviduje a je vidět v aplikaci i v reportu. |
-| Report 1. den v 7:00 | Automaticky na info@vyskovepraceandel.cz, fronta s opakováním, ochrana proti duplicitám. |
+| Report 1. den v 7:00 | Automaticky na vyskovepraceandel@gmail.com, fronta s opakováním, ochrana proti duplicitám. |
 
 Aplikace nemá **žádné běhové závislosti** (žádné AndroidX, Google Play Services ani knihovny třetích stran),
 nepotřebuje žádný server a nemá provozní náklady.
@@ -113,26 +113,30 @@ některé Samsungy) mohou aplikace na pozadí ukončovat i přes povolení. Dopo
 Zaměstnanec nic nenastavuje. Přednastaveno je:
 
 - jméno zaměstnance **Jan Wáclav** (lze změnit v ⚙ Nastavení),
-- příjemce přehledu **info@vyskovepraceandel.cz**.
+- příjemce přehledu **vyskovepraceandel@gmail.com**.
 
 Přehled odchází přímo z telefonu přes **firemní odesílací e-mailovou schránku** (SMTP). Její přístupové
 údaje se do aplikace vloží při sestavení z tajných hodnot repozitáře na GitHubu – nikdy nejsou v kódu
 a zaměstnanec je nevidí. V repozitáři → *Settings → Secrets and variables → Actions* přidejte:
 
-| Název | Hodnota (příklad) |
+| Název | Hodnota pro Gmail vyskovepraceandel@gmail.com |
 |---|---|
-| `KM_SMTP_HOST` | smtp.seznam.cz (podle toho, kde máte firemní e-mail) |
+| `KM_SMTP_HOST` | smtp.gmail.com |
 | `KM_SMTP_PORT` | 465 |
-| `KM_SMTP_SECURITY` | SSL (nebo STARTTLS pro port 587) |
-| `KM_SMTP_USER` | adresa odesílací schránky, např. info@vyskovepraceandel.cz |
-| `KM_SMTP_PASSWORD` | heslo k ní |
-| `KM_MAIL_FROM` | (nepovinné) adresa odesílatele, jinak se použije `KM_SMTP_USER` |
+| `KM_SMTP_SECURITY` | SSL |
+| `KM_SMTP_USER` | vyskovepraceandel@gmail.com |
+| `KM_SMTP_PASSWORD` | **heslo aplikace** (16 písmen), ne běžné heslo ke Gmailu |
+| `KM_MAIL_FROM` | (nepovinné) jinak se použije `KM_SMTP_USER` |
+
+Gmail tak bude přehled posílat sám sobě. **Heslo aplikace** vytvoříte v účtu Google: Spravovat účet Google →
+Zabezpečení → zapnout Dvoufázové ověření → Hesla aplikací → název „Pracovní km“ → Vytvořit. Zobrazí se
+16 písmen; vložte je do `KM_SMTP_PASSWORD` (mezery mezi nimi nevadí, aplikace je vynechá). Běžné heslo ke Gmailu nefunguje.
 
 Pak spusťte *Actions → Sestavení APK → Run workflow* a novou verzi nainstalujte. Dokud odesílací údaje
 nejsou doplněné, přehledy se v telefonu poctivě připravují a čekají – odejdou hned po instalaci verze s údaji.
 
-Doporučení: pro odesílání založte samostatnou schránku (např. kilometry@vyskovepraceandel.cz). Údaje jsou
-v aplikaci uložené a technicky zdatný člověk by je z instalačního souboru dokázal vyčíst.
+Heslo aplikace lze kdykoli v účtu Google zrušit. Je uložené v aplikaci a technicky zdatný člověk by ho
+z instalačního souboru dokázal vyčíst – proto heslo aplikace, ne hlavní heslo.
 
 ---
 
@@ -272,7 +276,7 @@ Google proběhne v GitHub Actions (varianta A), kde se spouští i Android Lint.
 | 6 | Během jízdy vypnout a zapnout polohu | V detailu jízdy / reportu je výpadek, úsek se nezapočte |
 | 7 | Restartovat telefon a odemknout | Sledování se samo obnoví, výpadek je zaevidován |
 | 8 | 1. den měsíce před 7:00 zapnout režim letadlo, kolem 7:30 ho vypnout | V aplikaci „Report … čeká na odeslání“; do minuty po obnovení připojení odejde |
-| 9 | Po 1. dni měsíce zkontrolovat schránku info@vyskovepraceandel.cz | Přesně jeden report za předchozí měsíc, bez soukromých jízd |
+| 9 | Po 1. dni měsíce zkontrolovat schránku vyskovepraceandel@gmail.com | Přesně jeden report za předchozí měsíc, bez soukromých jízd |
 
 Neměňte kvůli testu datum v telefonu: report za měsíc se vytváří jen jednou, takže by se odeslal
 neúplný a skutečný report 1. dne by už neodešel.
