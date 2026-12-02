@@ -39,7 +39,7 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
         TrackingService.start(c, fromBackground = true)
-        TrackingService.instance?.let { s -> s.post { s.engine.heartbeat(System.currentTimeMillis()) } }
+        TrackingService.instance?.let { s -> s.post { val now = System.currentTimeMillis(); s.engine.heartbeat(now); s.engine.onTick(now); s.engine.periodic(now) } }
         val p = goAsync()
         Reporting.run(c, retryTransientNow = intent.action == ACTION_REPORT) { p.finish() }
     }

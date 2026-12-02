@@ -53,6 +53,7 @@ class App : Application() {
                     override fun stopGps() {}
                     override fun armMotion(delayMs: Long) {}
                     override fun onChanged() { notifyChanged() }
+                    override fun resolved(tripId: Long) = Notifications.cancelTrip(this@App, tripId)
                 })
                 block(e)
             }
@@ -68,7 +69,7 @@ class App : Application() {
     fun updatePlace(placeId: Long, name: String?, type: PlaceType) =
         withEngine { it.updatePlace(placeId, name, type, System.currentTimeMillis()) }
 
-    fun setCommuteIsWork(v: Boolean) = withEngine { it.setCommuteIsWork(v, System.currentTimeMillis()) }
+    fun setHome(lat: Double, lon: Double) = withEngine { it.setHome(lat, lon, System.currentTimeMillis()) }
 
     companion object {
         @Volatile private var instance: App? = null

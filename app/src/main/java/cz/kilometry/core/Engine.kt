@@ -18,8 +18,14 @@ class Engine(
         fun startGps(intervalMs: Long)
         fun stopGps()
         fun armMotion(delayMs: Long)
-        /** Jízda dokončena a uložena (např. pro upozornění k potvrzení). */
+        /** Zavolat [Engine.onTick] za danou dobu (konec pauzy v koloně i bez pohybu telefonu). */
+        fun scheduleTick(delayMs: Long) {}
+        /** Jízda dokončena a uložena. */
         fun onTripFinished(trip: Trip) {}
+        /** Zeptat se uživatele, zda byla jízda pracovní (upozornění s tlačítky). */
+        fun ask(trip: Trip) {}
+        /** Jízda se zařadila sama – případný dotaz už není potřeba. */
+        fun resolved(tripId: Long) {}
         /** Data se změnila (obnovení UI a stavové notifikace). */
         fun onChanged() {}
     }
@@ -32,15 +38,25 @@ class Engine(
         const val LEARNING_WINDOW_MS = 400L * 24 * 3600 * 1000
         const val INFERENCE_WINDOW_MS = 90L * 24 * 3600 * 1000
         const val RECLASSIFY_WINDOW_MS = 70L * 24 * 3600 * 1000
+        /** Jízda na nové místo bez celodenního pobytu: po této době se uživatele zeptáme. */
+        const val AWAIT_STAY_MS = 12L * 3600 * 1000
     }
 
-    val detector = TripDetector(cfg)
+    val detector = TripDetector(cfg) { lat, lon -> isKnownPlace(lat, lon) }
     private var activeId: Long? = null
 
+    /** Známé místo = domov, práce, pojmenované nebo již dříve navštívené. Tam se na pokračování jízdy nečeká. */
+    private fun isKnownPlace(lat: Double, lon: Double): Boolean {
+        val p = Places.match(store.places(), lat, lon) ?: return false
+        return p.typeConfirmed || !p.name.isNullOrBlank() || p.weight >= 2 || p.type == PlaceType.HOME || p.type == PlaceType.WORK
+    }
+
     val isRecording: Boolean get() = detector.state == TripDetector.State.RECORDING
+    val isPaused: Boolean get() = detector.state == TripDetector.State.PAUSED || detector.resuming
     val currentDistanceM: Double get() = detector.currentDistanceM
 
-    private fun commuteIsWork() = store.get(Keys.COMMUTE_IS_WORK) == "1"
+    private fun awaitKey(id: Long) = "await_$id"
+    private fun askedKey(id: Long) = "asked_$id"
 
     // ------------------------------------------------------------------ životní cyklus
 
@@ -125,6 +141,8 @@ class Engine(
             is DetectorOut.StartGps -> platform.startGps(o.intervalMs)
             DetectorOut.StopGps -> platform.stopGps()
             is DetectorOut.ArmMotion -> platform.armMotion(o.delayMs)
+            is DetectorOut.ScheduleTick -> platform.scheduleTick(o.delayMs)
+            DetectorOut.TripPaused, DetectorOut.TripResumed -> changed = true
             is DetectorOut.TripStarted -> { tripStarted(o.start); changed = true }
             is DetectorOut.PointAccepted -> activeId?.let { store.appendPoint(it, o.fix, o.totalDistanceM) }
             is DetectorOut.GapDetected -> { gapInTrip(o.from, o.to); changed = true }
@@ -141,8 +159,9 @@ class Engine(
     private fun tripStarted(start: Fix) {
         store.tx {
             val last = store.lastFinishedTrip()
+            val sp = assignPlace(start.lat, start.lon)
             val id = store.insertTrip(
-                Trip(0, start.time, start.time, start.lat, start.lon, start.lat, start.lon, active = true)
+                Trip(0, start.time, start.time, start.lat, start.lon, start.lat, start.lon, startPlaceId = sp.id, active = true)
             )
             store.appendPoint(id, start, 0.0)
             activeId = id
@@ -159,6 +178,10 @@ class Engine(
                     )
                 }
             }
+            // pobyt na místě, odkud právě vyjíždí, skončil – mohl z něj udělat stavbu
+            refreshPlaceTypes(start.time)
+            reclassifyOpen(start.time)
+            askDue(start.time, stayEnded = true)
         }
     }
 
@@ -194,17 +217,20 @@ class Engine(
         activeId = null
         return store.tx {
             val trip = store.trip(id) ?: return@tx null
-            val sp = assignPlace(start.lat, start.lon)
+            val spId = trip.startPlaceId ?: assignPlace(start.lat, start.lon).id
             val ep = assignPlace(end.lat, end.lon)
             refreshPlaceTypes(end.time)
-            val places = store.places().associateBy { it.id }
+            val all = store.places()
+            val places = all.associateBy { it.id }
             val gaps = store.gapsForTrip(id).filter { it.kind == GapKind.IN_TRIP }
-            val d = Classifier(commuteIsWork()).classify(
-                places[sp.id], places[ep.id], store.labels(end.time - LEARNING_WINDOW_MS)
+            val d = Classifier().classify(
+                trip.startLat, trip.startLon, end.lat, end.lon,
+                places[spId], places[ep.id], all, store.labels(end.time - LEARNING_WINDOW_MS),
             )
+            if (d.awaitingStay) store.put(awaitKey(id), "1")
             val done = trip.copy(
                 endTime = end.time, endLat = end.lat, endLon = end.lon,
-                startPlaceId = sp.id, endPlaceId = ep.id,
+                startPlaceId = spId, endPlaceId = ep.id,
                 distanceM = distanceM,
                 tripClass = d.tripClass, classSource = d.source, suggestion = d.suggestion,
                 endReason = reason,
@@ -214,8 +240,47 @@ class Engine(
                 active = false,
             )
             store.updateTrip(done)
+            if (done.tripClass == TripClass.UNCLASSIFIED && !d.awaitingStay) ask(done)
             done
         }
+    }
+
+    private fun ask(t: Trip) {
+        if (store.get(askedKey(t.id)) != null) return
+        store.put(askedKey(t.id), "1")
+        platform.ask(t)
+    }
+
+    /**
+     * Zeptá se na jízdy, které čekaly, zda cíl bude stavba, a už se to nestalo:
+     * zaměstnanec odtamtud odjel ([stayEnded]) nebo uplynulo [AWAIT_STAY_MS].
+     */
+    private fun askDue(now: Long, stayEnded: Boolean = false) {
+        for (t in openUnclassified(now)) {
+            if (t.active || store.get(askedKey(t.id)) != null) continue
+            val awaiting = store.get(awaitKey(t.id)) != null
+            if (!awaiting || (stayEnded && t.endTime < now) || now - t.endTime >= AWAIT_STAY_MS) ask(t)
+        }
+    }
+
+    private fun openUnclassified(now: Long): List<Trip> {
+        val frozen = store.reports().map { it.month }.toSet()
+        return store.unclassifiedTrips(now - RECLASSIFY_WINDOW_MS)
+            .filter { YearMonth.from(Instant.ofEpochMilli(it.startTime).atZone(zone())).toString() !in frozen }
+    }
+
+    /**
+     * Pravidelná kontrola (každou hodinu a při startu služby): zaměstnanec stojí na stavbě dost dlouho →
+     * místo se stane stavbou a cesta na ni se zařadí sama. Případně se zeptá na nevyřešené jízdy.
+     */
+    fun periodic(now: Long) {
+        store.tx {
+            val ongoing = activeId == null && store.activeTrip() == null
+            refreshPlaceTypes(now, ongoingStay = ongoing)
+            reclassifyOpen(now)
+            askDue(now)
+        }
+        platform.onChanged()
     }
 
     private fun assignPlace(lat: Double, lon: Double): Place {
@@ -230,10 +295,10 @@ class Engine(
         }
     }
 
-    private fun refreshPlaceTypes(now: Long) {
+    private fun refreshPlaceTypes(now: Long, ongoingStay: Boolean = false) {
         val places = store.places()
-        val trips = store.tripsStartingBetween(now - INFERENCE_WINDOW_MS, now + 1)
-        val inferred = PlaceInference.infer(places, trips, zone())
+        val trips = store.tripsStartingBetween(now - INFERENCE_WINDOW_MS, now + 1) + listOfNotNull(store.activeTrip())
+        val inferred = PlaceInference.infer(places, trips, zone(), if (ongoingStay) now else null)
         for (p in places) {
             val t = inferred[p.id] ?: continue
             if (!p.typeConfirmed && p.type != t) store.updatePlace(p.copy(type = t))
@@ -249,7 +314,8 @@ class Engine(
             if (t.active) return@tx
             val src = if (cls == TripClass.UNCLASSIFIED) ClassSource.NONE else ClassSource.USER
             store.updateTrip(t.copy(tripClass = cls, classSource = src, suggestion = cls))
-            reclassifyPending(now)
+            store.put(askedKey(tripId), "1")
+            reclassifyOpen(now)
         }
         platform.onChanged()
     }
@@ -271,32 +337,38 @@ class Engine(
                 )
             )
             refreshPlaceTypes(now)
-            reclassifyPending(now)
+            reclassifyOpen(now)
         }
         platform.onChanged()
     }
 
-    fun setCommuteIsWork(value: Boolean, now: Long) {
-        store.tx {
-            store.put(Keys.COMMUTE_IS_WORK, if (value) "1" else "0")
-            reclassifyPending(now)
-        }
-        platform.onChanged()
+    /** „Jsem doma“ – uloží aktuální polohu jako domov. */
+    fun setHome(lat: Double, lon: Double, now: Long) {
+        val id = store.tx { (Places.match(store.places(), lat, lon) ?: Place(0, lat, lon).let { it.copy(id = store.insertPlace(it)) }).id }
+        updatePlace(id, null, PlaceType.HOME, now)
     }
 
-    /** Znovu vyhodnotí nezařazené jízdy po získání nové znalosti. */
-    private fun reclassifyPending(now: Long) {
-        val places = store.places().associateBy { it.id }
+    /**
+     * Znovu vyhodnotí všechny automaticky zařazené a nezařazené jízdy v měsících, jejichž přehled
+     * ještě nevznikl (nově poznaná stavba nebo domov může změnit zařazení). Odpovědi uživatele se nemění.
+     */
+    private fun reclassifyOpen(now: Long) {
+        val all = store.places()
+        val places = all.associateBy { it.id }
         val labels = store.labels(now - LEARNING_WINDOW_MS)
-        val cl = Classifier(commuteIsWork())
-        val sentMonths = store.reports().map { it.month }.toSet()
-        for (t in store.unclassifiedTrips(now - RECLASSIFY_WINDOW_MS)) {
+        val cl = Classifier()
+        val frozen = store.reports().map { it.month }.toSet()
+        for (t in store.tripsStartingBetween(now - RECLASSIFY_WINDOW_MS, now + 1)) {
+            if (t.classSource == ClassSource.USER) continue
             val month = YearMonth.from(Instant.ofEpochMilli(t.startTime).atZone(zone())).toString()
-            if (month in sentMonths) continue
-            val d = cl.classify(t.startPlaceId?.let { places[it] }, t.endPlaceId?.let { places[it] }, labels)
-            if (d.tripClass != t.tripClass || d.suggestion != t.suggestion) {
+            if (month in frozen) continue
+            val d = cl.classify(t.startLat, t.startLon, t.endLat, t.endLon,
+                t.startPlaceId?.let { places[it] }, t.endPlaceId?.let { places[it] }, all, labels)
+            if (d.tripClass != t.tripClass || d.suggestion != t.suggestion || d.source != t.classSource) {
                 store.updateTrip(t.copy(tripClass = d.tripClass, classSource = d.source, suggestion = d.suggestion))
+                if (t.tripClass == TripClass.UNCLASSIFIED && d.tripClass != TripClass.UNCLASSIFIED) platform.resolved(t.id)
             }
+            if (!d.awaitingStay) store.put(awaitKey(t.id), null)
         }
     }
 }

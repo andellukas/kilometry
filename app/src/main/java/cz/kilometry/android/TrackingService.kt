@@ -122,6 +122,7 @@ class TrackingService : Service(), Engine.Platform {
             val bootTime = now - SystemClock.elapsedRealtime()
             engine.onServiceStart(now, lastExitTime(), bootTime)
             engine.onGpsEnabled(Health.gpsEnabled(this), now)
+            engine.periodic(now)
             app.store.prunePoints(now - POINT_RETENTION_MS)
             startPassive()
             refreshNotification(force = true)
@@ -230,10 +231,20 @@ class TrackingService : Service(), Engine.Platform {
         if (delayMs <= 0) arm() else handler.postAtTime({ arm() }, armToken, SystemClock.uptimeMillis() + delayMs)
     }
 
+    private val pauseTick = Runnable { engine.onTick(System.currentTimeMillis()) }
+
+    override fun scheduleTick(delayMs: Long) {
+        handler.removeCallbacks(pauseTick)
+        handler.postDelayed(pauseTick, delayMs + 1_000)
+    }
+
+    override fun ask(trip: Trip) {
+        Notifications.tripToConfirm(this, trip, app.store.places().associateBy { it.id })
+    }
+
+    override fun resolved(tripId: Long) = Notifications.cancelTrip(this, tripId)
+
     override fun onTripFinished(trip: Trip) {
-        if (trip.tripClass == TripClass.UNCLASSIFIED) {
-            Notifications.tripToConfirm(this, trip, app.store.places().associateBy { it.id })
-        }
         // report mohl čekat na dokončení jízdy přes půlnoc
         Reporting.run(this)
     }
@@ -291,7 +302,7 @@ class TrackingService : Service(), Engine.Platform {
     private val passiveListener = object : LocationListener {
         override fun onLocationChanged(loc: Location) {
             if (!gpsOn && !isMock(loc) && loc.hasSpeed() && loc.speed >= engine.detector.cfg.drivingSpeed &&
-                engine.detector.state == TripDetector.State.IDLE
+                (engine.detector.state == TripDetector.State.IDLE || engine.detector.state == TripDetector.State.PAUSED)
             ) engine.onMotion(System.currentTimeMillis())
         }
         override fun onProviderEnabled(provider: String) {}
@@ -314,7 +325,7 @@ class TrackingService : Service(), Engine.Platform {
         override fun run() {
             val now = System.currentTimeMillis()
             engine.onTick(now)
-            if (engine.detector.state != TripDetector.State.IDLE) {
+            if (engine.detector.state == TripDetector.State.RECORDING || engine.detector.state == TripDetector.State.PROBING) {
                 acquireWakeLock()
                 handler.postDelayed(this, TICK_MS)
             }
@@ -364,7 +375,9 @@ class TrackingService : Service(), Engine.Platform {
         if (!Health.gpsEnabled(this)) return "Poloha v telefonu je vypnutá" to "Zapněte ji, jinak se jízdy nezapisují"
         return when (engine.detector.state) {
             TripDetector.State.RECORDING -> "Jedete" to "Zatím ${Format.km(engine.currentDistanceM)} km"
-            TripDetector.State.PROBING -> "Pracovní km" to "Zjišťuji, jestli jedete autem…"
+            TripDetector.State.PAUSED -> "Stojíte – jízda pokračuje" to "Zatím ${Format.km(engine.currentDistanceM)} km. Až se rozjedete, jízda pojede dál."
+            TripDetector.State.PROBING -> if (engine.isPaused) "Stojíte – jízda pokračuje" to "Zatím ${Format.km(engine.currentDistanceM)} km"
+                else "Pracovní km" to "Zjišťuji, jestli jedete autem…"
             TripDetector.State.IDLE -> {
                 val z = ZoneId.systemDefault()
                 val s = MonthSummary.of(app.store, YearMonth.now(z), z)

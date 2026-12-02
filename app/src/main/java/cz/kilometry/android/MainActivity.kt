@@ -49,6 +49,7 @@ class MainActivity : Activity() {
         val steps: List<Pair<Requirement, Boolean>>,
         val gpsOn: Boolean,
         val emailMissing: Boolean,
+        val homeSet: Boolean,
         val state: TripDetector.State?,
         val currentKm: Double,
     ) {
@@ -120,6 +121,7 @@ class MainActivity : Activity() {
                 summary, pending, store.places().associateBy { it.id }, store.reports(),
                 ReportSchedule.nextRun(Instant.ofEpochMilli(now).atZone(z)).toInstant().toEpochMilli(),
                 Health.setupSteps(this), Health.gpsEnabled(this), Health.emailMissing(this),
+                store.places().any { it.type == cz.kilometry.core.PlaceType.HOME && it.typeConfirmed },
                 svc?.engine?.detector?.state, svc?.engine?.currentDistanceM ?: 0.0,
             )
             runOnUiThread { if (!isFinishing) render(m) }
@@ -131,13 +133,14 @@ class MainActivity : Activity() {
     private fun render(m: Model) {
         content.removeAllViews()
         content.removeCallbacks(refresher)
-        if (m.state == TripDetector.State.RECORDING || m.state == TripDetector.State.PROBING || (m.state == null && m.setupDone)) {
+        if (m.state == TripDetector.State.RECORDING || m.state == TripDetector.State.PROBING || m.state == TripDetector.State.PAUSED || (m.state == null && m.setupDone)) {
             content.postDelayed(refresher, 5_000)
         }
         content.addView(header())
         content.addView(hero(m))
         if (!m.setupDone) content.addView(setupCard(m))
         else if (!m.gpsOn) content.addView(gpsCard())
+        else if (!m.homeSet) content.addView(homeCard())
         if (m.pending.isNotEmpty()) {
             content.addView(ui.title(if (m.pending.size == 1) "Byla to pracovní jízda?" else "Byly to pracovní jízdy?"))
             for (t in m.pending.take(20)) content.addView(pendingCard(t, m.places))
@@ -170,6 +173,7 @@ class MainActivity : Activity() {
             !m.setupDone -> "Nastavení nedokončeno" to p.danger
             !m.gpsOn -> "Poloha vypnutá" to p.danger
             m.state == TripDetector.State.RECORDING -> "Jedete · ${Format.km(m.currentKm)} km" to 0xFF4ADE80.toInt()
+            m.state == TripDetector.State.PAUSED -> "Stojíte · jízda pokračuje" to 0xFFFBBF24.toInt()
             m.state == TripDetector.State.PROBING -> "Zjišťuji, jestli jedete…" to 0xFF4ADE80.toInt()
             m.state == null -> "Spouštím…" to 0xFFFBBF24.toInt()
             else -> "Vše funguje" to 0xFF4ADE80.toInt()
@@ -218,6 +222,34 @@ class MainActivity : Activity() {
             card.addView(row)
         }
         if (next != null) card.addView(ui.button(next.action) { fix(next) }.apply { layoutParams = ui.lp(top = 18) })
+        return card
+    }
+
+    private fun homeCard(): View {
+        val p = ui.p
+        val card = ui.card(topDp = 14)
+        val row = ui.horizontal().apply { gravity = Gravity.TOP }
+        row.addView(ui.badge(R.drawable.ic_home, p.primary, p.primarySoft))
+        val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
+        col.addView(ui.text("Uložte si domov", 17f, p.text, bold = true))
+        col.addView(ui.text("Až budete doma, klepněte na tlačítko. Cesty z domova na stavbu a zpět se pak budou počítat samy.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        row.addView(ui.weight(col))
+        card.addView(row)
+        lateinit var btn: android.widget.TextView
+        btn = ui.button("Jsem teď doma – uložit") {
+            btn.text = "Zjišťuji polohu…"
+            btn.isEnabled = false
+            HomeLocator.locate(this) { loc ->
+                if (loc != null) {
+                    app.setHome(loc.latitude, loc.longitude)
+                    btn.text = "Domov uložen"
+                } else {
+                    btn.isEnabled = true
+                    btn.text = "Nepodařilo se – zkuste to venku"
+                }
+            }
+        }.apply { layoutParams = ui.lp(top = 14) }
+        card.addView(btn)
         return card
     }
 

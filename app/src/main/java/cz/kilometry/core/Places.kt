@@ -30,27 +30,39 @@ object Places {
 
 /**
  * Odvození typu místa z historie pobytů (bez zásahu uživatele):
- * - DOMOV: místo, kde telefon nejčastěji „přenocuje“ (pobyt přes 3:00), alespoň 3 noci a ≥ 50 % nocí.
- * - PRACOVIŠTĚ: jiné místo s pobytem ≥ 3 h v pracovní dny mezi 8–16 h alespoň ve 3 různých dnech.
- * - UBYTOVÁNÍ: jiné místo s přenocováním (jen návrh – pro automatická pravidla se nepoužije bez potvrzení).
+ * - DOMOV: potvrzený uživatelem („Jsem doma“), jinak místo, kde telefon nejčastěji přenocuje
+ *   (alespoň 3 noci a ≥ 50 % nocí).
+ * - STAVBA (typ WORK): místo, kde zaměstnanec v pracovní den (po–pá) stráví mezi 6 a 18 h alespoň 3 hodiny.
+ *   Stačí jediný takový den – stavby se často mění.
  * Uživatelem potvrzené typy mají vždy přednost.
  */
 object PlaceInference {
 
-    data class Stats(val nights: Int, val workDays: Int)
+    data class Stats(val nights: Int, val siteDays: Int)
 
-    fun stats(trips: List<Trip>, zone: ZoneId): Map<Long, Stats> {
-        val sorted = trips.filter { !it.active }.sortedBy { it.startTime }
-        val nights = HashMap<Long, MutableSet<LocalDate>>()
-        val days = HashMap<Long, MutableSet<LocalDate>>()
-        for (i in 0 until sorted.size - 1) {
+    const val SITE_DAY_MIN_MS = 3L * 3600 * 1000
+
+    /**
+     * @param now je-li zadáno, počítá se i probíhající pobyt po poslední jízdě (zaměstnanec stále stojí na stavbě).
+     */
+    fun stats(trips: List<Trip>, zone: ZoneId, now: Long? = null): Map<Long, Stats> {
+        val sorted = trips.sortedBy { it.startTime }
+        val stays = ArrayList<Triple<Long, Long, Long>>() // místo, od, do
+        for (i in sorted.indices) {
             val a = sorted[i]
-            val b = sorted[i + 1]
+            if (a.active) continue
             val p = a.endPlaceId ?: continue
-            if (b.startPlaceId != p) continue
-            val from = a.endTime
-            val to = b.startTime
-            if (to <= from || to - from > 3L * 24 * 3600 * 1000) continue
+            val b = sorted.getOrNull(i + 1)
+            if (b != null) {
+                if (b.startPlaceId == p) stays += Triple(p, a.endTime, b.startTime)
+            } else if (now != null && now > a.endTime) {
+                stays += Triple(p, a.endTime, now)
+            }
+        }
+        val nights = HashMap<Long, MutableSet<LocalDate>>()
+        val dayMs = HashMap<Long, HashMap<LocalDate, Long>>()
+        for ((p, from, to) in stays) {
+            if (to <= from || to - from > 4L * 24 * 3600 * 1000) continue
             val zFrom = Instant.ofEpochMilli(from).atZone(zone)
             val zTo = Instant.ofEpochMilli(to).atZone(zone)
             var date = zFrom.toLocalDate()
@@ -58,21 +70,23 @@ object PlaceInference {
                 val three = ZonedDateTime.of(date, LocalTime.of(3, 0), zone).toInstant().toEpochMilli()
                 if (three in (from + 1) until to) nights.getOrPut(p) { HashSet() } += date
                 if (date.dayOfWeek != DayOfWeek.SATURDAY && date.dayOfWeek != DayOfWeek.SUNDAY) {
-                    val ws = ZonedDateTime.of(date, LocalTime.of(8, 0), zone).toInstant().toEpochMilli()
-                    val we = ZonedDateTime.of(date, LocalTime.of(16, 0), zone).toInstant().toEpochMilli()
+                    val ws = ZonedDateTime.of(date, LocalTime.of(6, 0), zone).toInstant().toEpochMilli()
+                    val we = ZonedDateTime.of(date, LocalTime.of(18, 0), zone).toInstant().toEpochMilli()
                     val overlap = minOf(we, to) - maxOf(ws, from)
-                    if (overlap >= 3L * 3600 * 1000) days.getOrPut(p) { HashSet() } += date
+                    if (overlap > 0) dayMs.getOrPut(p) { HashMap() }.merge(date, overlap, Long::plus)
                 }
                 date = date.plusDays(1)
             }
         }
-        val ids = nights.keys + days.keys
-        return ids.associateWith { Stats(nights[it]?.size ?: 0, days[it]?.size ?: 0) }
+        val ids = nights.keys + dayMs.keys
+        return ids.associateWith { id ->
+            Stats(nights[id]?.size ?: 0, dayMs[id]?.values?.count { it >= SITE_DAY_MIN_MS } ?: 0)
+        }
     }
 
     /** Vrátí odvozené typy pro místa bez potvrzeného typu. */
-    fun infer(places: List<Place>, trips: List<Trip>, zone: ZoneId): Map<Long, PlaceType> {
-        val st = stats(trips, zone)
+    fun infer(places: List<Place>, trips: List<Trip>, zone: ZoneId, now: Long? = null): Map<Long, PlaceType> {
+        val st = stats(trips, zone, now)
         val confirmed = places.filter { it.typeConfirmed }.associate { it.id to it.type }
         val result = HashMap<Long, PlaceType>()
         val totalNights = st.values.sumOf { it.nights }
@@ -88,8 +102,7 @@ object PlaceInference {
             val s = st[p.id] ?: Stats(0, 0)
             result[p.id] = when {
                 p.id == home -> PlaceType.HOME
-                s.workDays >= 3 -> PlaceType.WORK
-                s.nights >= 1 && home != null -> PlaceType.ACCOMMODATION
+                s.siteDays >= 1 -> PlaceType.WORK
                 else -> PlaceType.UNKNOWN
             }
         }

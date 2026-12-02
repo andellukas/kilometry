@@ -19,22 +19,23 @@ class EngineTest {
         fun trip(t0: Long, fromE: Double, fromN: Double, toE: Double, toN: Double, speed: Double = 15.0): Double {
             engine.onMotion(t0)
             val (fixes, len) = sim.drive(t0, fromE, fromN, listOf(Sim.Leg(fromE, toN, speed), Sim.Leg(toE, toN, speed)))
-            engine.play(fixes + sim.stand(fixes.last().time, toE, toN, 6 * 60_000))
+            val stand = sim.stand(fixes.last().time, toE, toN, 6 * 60_000)
+            engine.play(fixes + stand)
+            engine.idle(stand.last().time, 31 * 60_000L)
             return len
         }
     }
 
     private val HOME = 0.0 to 0.0
     private val OFFICE = 6000.0 to 2000.0
-    private val CUSTOMER = -3000.0 to 7000.0
+    private val CUSTOMER = -60_000.0 to 40_000.0
 
     @Test
-    fun learnsHomeAndWork_andAppliesCommuteRule() {
+    fun learnsHomeAndSite_commuteToSiteIsWork() {
         val w = World()
         w.engine.onServiceStart(at(2026, 11, 2, 6, 0))
-        // dva pracovní týdny: ráno do práce, odpoledne domů
         for (day in listOf(2, 3, 4, 5, 6, 9, 10, 11)) {
-            w.trip(at(2026, 11, day, 7, 30), HOME.first, HOME.second, OFFICE.first, OFFICE.second)
+            w.trip(at(2026, 11, day, 7, 0), HOME.first, HOME.second, OFFICE.first, OFFICE.second)
             w.trip(at(2026, 11, day, 16, 0), OFFICE.first, OFFICE.second, HOME.first, HOME.second)
         }
         val places = w.store.places()
@@ -43,22 +44,62 @@ class EngineTest {
         val office = places.first { it.id != home.id }
         assertEquals(PlaceType.HOME, home.type)
         assertEquals(PlaceType.WORK, office.type)
+        // cesty domov ↔ stavba jsou pracovní, a to zpětně i ty první
+        assertTrue(w.store.trips.values.all { it.tripClass == TripClass.WORK })
+    }
 
-        // pozdější cesty do práce jsou automaticky soukromé (cesta do zaměstnání)
-        val last = w.platform.finished.last()
-        assertEquals(TripClass.PRIVATE, last.tripClass)
-        assertEquals(ClassSource.RULE, last.classSource)
+    /**
+     * Typický týden: Ostrava → stavba A (150 km), přes den krám, večer krám a spaní v autě u stavby,
+     * ráno na stavbu, ve středu přesun na stavbu B, v pátek domů.
+     */
+    @Test
+    fun constructionWorkerWeek() {
+        val w = World()
+        val home = 0.0 to 0.0
+        val siteA = -150_000.0 to -20_000.0
+        val shopA = -148_000.0 to -21_000.0
+        val sleepA = -149_000.0 to -19_500.0
+        val siteB = -80_000.0 to -60_000.0
+        val shopB = -81_500.0 to -61_000.0
+        w.engine.onServiceStart(at(2026, 11, 2, 5, 0))
+        w.engine.setHome(w.sim.latLon(0.0, 0.0).first, w.sim.latLon(0.0, 0.0).second, at(2026, 11, 2, 5, 1))
+        val trips = ArrayList<Pair<String, Double>>()
+        fun go(name: String, t: Long, a: Pair<Double, Double>, b: Pair<Double, Double>) {
+            trips += name to w.trip(t, a.first, a.second, b.first, b.second, speed = 25.0)
+        }
+        fun hourly(from: Long, hours: Int) { for (h in 1..hours) w.engine.periodic(from + h * 3_600_000L) }
 
-        // nastavení: cesta do zaměstnání je pracovní -> nezařazené se nepřepočítávají, ale nové ano
-        w.engine.setCommuteIsWork(true, at(2026, 11, 12, 6, 0))
-        w.trip(at(2026, 11, 12, 7, 30), HOME.first, HOME.second, OFFICE.first, OFFICE.second)
-        assertEquals(TripClass.WORK, w.platform.finished.last().tripClass)
+        go("Ostrava → stavba A", at(2026, 11, 2, 5, 15), home, siteA)
+        hourly(at(2026, 11, 2, 8, 0), 6)
+        go("stavba A → krám", at(2026, 11, 2, 16, 30), siteA, shopA)
+        go("krám → spaní", at(2026, 11, 2, 17, 30), shopA, sleepA)
+        go("spaní → stavba A", at(2026, 11, 3, 6, 30), sleepA, siteA)
+        go("stavba A → oběd", at(2026, 11, 3, 11, 30), siteA, shopA)
+        go("oběd → stavba A", at(2026, 11, 3, 12, 30), shopA, siteA)
+        go("přesun stavba A → stavba B", at(2026, 11, 4, 6, 30), siteA, siteB)
+        hourly(at(2026, 11, 4, 9, 0), 6)
+        go("stavba B → krám", at(2026, 11, 4, 16, 30), siteB, shopB)
+        go("krám → stavba B", at(2026, 11, 4, 17, 30), shopB, siteB)
+        go("stavba B → Ostrava", at(2026, 11, 6, 14, 0), siteB, home)
+
+        val byStart = w.store.trips.values.sortedBy { it.startTime }
+        assertEquals(trips.size, byStart.size)
+        val expected = listOf(
+            TripClass.WORK, TripClass.PRIVATE, TripClass.PRIVATE, TripClass.PRIVATE, TripClass.PRIVATE,
+            TripClass.PRIVATE, TripClass.WORK, TripClass.PRIVATE, TripClass.PRIVATE, TripClass.WORK,
+        )
+        byStart.forEachIndexed { i, t -> assertEquals(trips[i].first, expected[i], t.tripClass) }
+        assertTrue("Honza se nemusel na nic ptát", w.platform.asked.isEmpty())
+        val workKm = byStart.filter { it.tripClass == TripClass.WORK }.sumOf { it.distanceM }
+        val expectedKm = trips.filterIndexed { i, _ -> expected[i] == TripClass.WORK }.sumOf { it.second }
+        assertEquals(expectedKm, workKm, expectedKm * 0.02)
     }
 
     @Test
     fun oneTapConfirmation_teachesTheRoute() {
         val w = World()
         w.engine.onServiceStart(at(2026, 11, 2, 6, 0))
+        w.engine.setHome(w.sim.latLon(0.0, 0.0).first, w.sim.latLon(0.0, 0.0).second, at(2026, 11, 2, 6, 1))
         w.trip(at(2026, 11, 2, 9, 0), HOME.first, HOME.second, CUSTOMER.first, CUSTOMER.second)
         w.trip(at(2026, 11, 2, 12, 0), CUSTOMER.first, CUSTOMER.second, HOME.first, HOME.second)
         w.trip(at(2026, 11, 3, 9, 0), HOME.first, HOME.second, CUSTOMER.first, CUSTOMER.second)
@@ -207,5 +248,29 @@ class EngineTest {
         assertEquals(trips[1].distanceM, s.privateM, 0.001)
         assertEquals(0, s.pending.size)
         assertEquals(1, s.workCount)
+    }
+
+    @Test
+    fun trafficJam_isOneTripAndOneQuestion() {
+        val w = World()
+        w.engine.onServiceStart(at(2026, 11, 2, 6, 0))
+        val t0 = at(2026, 11, 2, 8, 0)
+        w.engine.onMotion(t0)
+        val (a, l1) = w.sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 4000.0, 20.0)))
+        val jam = w.sim.stand(a.last().time, 0.0, 4000.0, 5 * 60_000)
+        w.engine.play(a + jam)
+        assertTrue(w.engine.isPaused)
+        assertNotNull("jízda zůstává rozpracovaná", w.store.activeTrip())
+        assertTrue(w.platform.finished.isEmpty())
+        w.engine.idle(jam.last().time, 15 * 60_000L)
+        val resume = jam.last().time + 15 * 60_000L
+        w.engine.onMotion(resume)
+        val (b, l2) = w.sim.drive(resume, 0.0, 4000.0, listOf(Sim.Leg(5000.0, 4000.0, 20.0)))
+        val stand = w.sim.stand(b.last().time, 5000.0, 4000.0, 6 * 60_000)
+        w.engine.play(b + stand)
+        w.engine.idle(stand.last().time, 31 * 60_000L)
+        assertEquals("jedna jízda, jedna otázka", 1, w.platform.finished.size)
+        assertEquals(1, w.store.trips.size)
+        assertEquals(l1 + l2, w.platform.finished.single().distanceM, (l1 + l2) * 0.02)
     }
 }

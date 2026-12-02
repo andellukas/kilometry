@@ -66,7 +66,7 @@ object Format {
 
     fun placeTypeName(t: PlaceType): String = when (t) {
         PlaceType.HOME -> "Domov"
-        PlaceType.WORK -> "Pracoviště"
+        PlaceType.WORK -> "Stavba"
         PlaceType.ACCOMMODATION -> "Ubytování"
         PlaceType.OTHER -> "Jiné místo"
         PlaceType.UNKNOWN -> "Místo"

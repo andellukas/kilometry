@@ -103,21 +103,20 @@ class PlaceSheet(private val a: Activity, private val ui: Ui, private val place:
         val sheet = Sheet(a, ui, "Co je to za místo?")
         val b = sheet.body
         b.addView(ui.label("Název"))
-        val name = ui.input(place.name, "třeba Sklad Brno nebo Zákazník Novák", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        val name = ui.input(place.name, "třeba Stavba Olomouc", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         b.addView(name)
         b.addView(ui.label("Typ místa"))
-        val types = listOf(PlaceType.HOME, PlaceType.WORK, PlaceType.ACCOMMODATION, PlaceType.OTHER)
+        val types = listOf(PlaceType.HOME, PlaceType.WORK, PlaceType.OTHER)
         val (grid, selected) = ui.choices(
             listOf(
                 R.drawable.ic_home to "Domov",
-                R.drawable.ic_work to "Práce / zákazník",
-                R.drawable.ic_hotel to "Ubytování",
+                R.drawable.ic_work to "Stavba",
                 R.drawable.ic_place to "Jiné",
             ),
             if (place.typeConfirmed) types.indexOf(place.type) else -1,
         )
         b.addView(grid)
-        b.addView(ui.helper("Pomůže to aplikaci, aby jízdy zařazovala sama a ptala se méně."))
+        b.addView(ui.helper("Cesty mezi domovem a stavbou nebo mezi dvěma stavbami jsou pracovní. Cesty v okolí jednoho místa (krám, oběd) jsou soukromé."))
         sheet.footer.addView(ui.button("Uložit") {
             val type = types.getOrNull(selected()) ?: PlaceType.UNKNOWN
             App.get(a).updatePlace(place.id, name.text.toString(), type)
@@ -135,7 +134,7 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         val app = App.get(a)
         app.io.execute {
             val s = app.store
-            val v = listOf(Keys.EMPLOYEE, Keys.VEHICLE, Keys.COMMUTE_IS_WORK).associateWith { s.get(it) }
+            val v = listOf(Keys.EMPLOYEE, Keys.VEHICLE).associateWith { s.get(it) }
             a.runOnUiThread { if (!a.isFinishing) build(v) }
         }
     }
@@ -153,9 +152,17 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         val vehicle = ui.input(v[Keys.VEHICLE], "např. 1AB 2345", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         b.addView(vehicle)
 
-        val commute = ui.switchRow("Cestu z domu do práce počítat jako pracovní", v[Keys.COMMUTE_IS_WORK] == "1")
-        b.addView(commute)
-        b.addView(ui.helper("Obvykle se nepočítá. Zapněte jen tehdy, když vám ji firma proplácí."))
+        b.addView(ui.label("Domov"))
+        b.addView(ui.helper("Když jste právě doma, můžete tu domov uložit znovu (třeba po stěhování)."))
+        lateinit var homeBtn: android.widget.TextView
+        homeBtn = ui.button("Jsem teď doma – uložit domov", Btn.TONAL) {
+            homeBtn.text = "Zjišťuji polohu…"
+            HomeLocator.locate(a) { loc ->
+                if (loc != null) { App.get(a).setHome(loc.latitude, loc.longitude); homeBtn.text = "Domov uložen" }
+                else homeBtn.text = "Nepodařilo se – zkuste to venku"
+            }
+        }.apply { layoutParams = ui.lp(top = 10) }
+        b.addView(homeBtn)
 
         // jen informace – zaměstnanec nic nenastavuje
         val info = ui.card(p.primarySoft, padDp = 16, topDp = 24)
@@ -172,12 +179,10 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
             val app = App.get(a)
             val name = employee.text.toString().trim()
             val spz = vehicle.text.toString().trim()
-            val c = commute.isChecked
             app.io.execute {
                 app.store.put(Keys.EMPLOYEE, name.ifEmpty { Settings.DEFAULT_EMPLOYEE })
                 app.store.put(Keys.VEHICLE, spz)
             }
-            if ((v[Keys.COMMUTE_IS_WORK] == "1") != c) app.setCommuteIsWork(c)
             sheet.dismiss()
             onDone()
         }.apply { layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) })

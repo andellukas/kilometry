@@ -22,10 +22,20 @@ data class DetectorConfig(
     val maxAccuracyM: Float = 35f,
     /** Delší mezera mezi platnými polohami je výpadek měření (úsek se nezapočítá). */
     val gapThresholdMs: Long = 30_000,
-    /** Poloměr, ve kterém se vozidlo považuje za stojící. */
-    val stopRadiusM: Double = 80.0,
-    /** Jak dlouho musí vozidlo stát, aby jízda skončila. */
+    /** Rychlost, od které se vozidlo „jede“ (m/s; 2,5 m/s = 9 km/h). Pomalejší pohyb = stání, popojíždění nebo chůze. */
+    val rollingSpeed: Float = 2.5f,
+    /** Po této době bez jízdy se vyhodnotí, zda jízda skončila, nebo se jen stojí (kolona). */
     val stopDurationMs: Long = 240_000,
+    /** Jak dlouho může vozidlo stát (kolona, uzavírka), aby šlo stále o tutéž jízdu. */
+    val pauseWindowMs: Long = 30 * 60_000L,
+    /** Rozjezd po pauze dál než tato vzdálenost od místa stání = nová jízda. */
+    val resumeMaxM: Double = 2_000.0,
+    /** Úsek mezi místem stání a první polohou po rozjezdu se započte, je-li kratší (jinak je to výpadek). */
+    val resumeCountM: Double = 300.0,
+    /** Vystoupení z auta: telefon se vzdálí od auta alespoň o tuto vzdálenost chůzí… */
+    val walkAwayM: Double = 60.0,
+    /** …a chůzí stráví alespoň tuto dobu. */
+    val walkAwayMs: Long = 30_000,
     /** Bez platné polohy po tuto dobu jízda končí (ztráta signálu, např. podzemní garáž). */
     val signalLostEndMs: Long = 240_000,
     /** Kratší „jízdy“ jsou falešné detekce a zahodí se. */
@@ -42,7 +52,13 @@ sealed class DetectorOut {
     data class StartGps(val intervalMs: Long) : DetectorOut()
     object StopGps : DetectorOut()
     data class ArmMotion(val delayMs: Long) : DetectorOut()
+    /** Platforma má za danou dobu zavolat onTick (konec pauzy i bez pohybu telefonu). */
+    data class ScheduleTick(val delayMs: Long) : DetectorOut()
     data class TripStarted(val start: Fix) : DetectorOut()
+    /** Vozidlo stojí – jízda je pozastavena (GPS vypnuto), může pokračovat. */
+    object TripPaused : DetectorOut()
+    /** Po stání (kolona) jízda pokračuje – stále tatáž jízda. */
+    object TripResumed : DetectorOut()
     data class PointAccepted(val fix: Fix, val totalDistanceM: Double) : DetectorOut()
     data class GapDetected(val from: Fix, val to: Fix) : DetectorOut()
     data class TripEnded(
@@ -61,13 +77,24 @@ sealed class DetectorOut {
  *
  * Zásada: vzdálenost je součtem úseků mezi skutečně naměřenými polohami. Úsek přes výpadek
  * signálu delší než [DetectorConfig.gapThresholdMs] se nepočítá, ale vrací se jako [DetectorOut.GapDetected].
+ *
+ * Stání: po [DetectorConfig.stopDurationMs] bez jízdy jízda skončí jen tehdy, když vozidlo stojí na známém
+ * místě ([knownPlace]) nebo řidič s telefonem odešel pěšky. Jinak se jízda pozastaví (kolona, uzavírka):
+ * GPS se vypne a rozjede-li se vozidlo do [DetectorConfig.pauseWindowMs] z téhož místa, pokračuje tatáž jízda.
  */
-class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
+class TripDetector(
+    val cfg: DetectorConfig = DetectorConfig(),
+    /** Je na této poloze známé místo (domov, práce, dříve navštívené)? Tam se nečeká na pokračování. */
+    var knownPlace: (Double, Double) -> Boolean = { _, _ -> false },
+) {
 
-    enum class State { IDLE, PROBING, RECORDING }
+    enum class State { IDLE, PROBING, RECORDING, PAUSED }
 
     var state: State = State.IDLE
         private set
+
+    /** Probíhá ověřování pohybu během pozastavené jízdy? */
+    val resuming: Boolean get() = state == State.PROBING && pausedAt != null
 
     var gpsEnabled: Boolean = true
 
@@ -81,18 +108,32 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
     private var lastValid: Fix? = null
     /** Poslední bod, do kterého je vzdálenost započtena. */
     private var anchor: Fix? = null
-    private var stopAnchor: Fix? = null
-    /** Poslední poloha, ve které se vozidlo prokazatelně pohybovalo (= konec jízdy). */
-    private var lastMoving: Fix? = null
+    /** Poslední poloha, kdy vozidlo jelo (= konec jízdy, místo případné kolony). */
+    private var lastDriving: Fix? = null
+    private var distAtLastDriving = 0.0
+    private var walkMs = 0L
     private var distance = 0.0
     private val outliers = ArrayList<Fix>()
 
-    val currentDistanceM: Double get() = if (state == State.RECORDING) distance else 0.0
+    // --- pauza ---
+    private var pausedAt: Long? = null
+
+    val currentDistanceM: Double get() = when (state) {
+        State.RECORDING -> distance
+        State.PAUSED -> distAtLastDriving
+        State.PROBING -> if (pausedAt != null) distAtLastDriving else 0.0
+        State.IDLE -> 0.0
+    }
 
     /** Telefon zaznamenal významný pohyb. */
     fun onMotion(now: Long): List<DetectorOut> {
-        if (state != State.IDLE) return emptyList()
+        if (state != State.IDLE && state != State.PAUSED) return emptyList()
         if (!gpsEnabled) return listOf(DetectorOut.ArmMotion(cfg.maxProbeCooldownMs))
+        if (state == State.PAUSED && now - pausedAt!! >= cfg.pauseWindowMs) {
+            // pauza vypršela – předchozí jízda skončila, ověřujeme novou
+            val out = endPaused().toMutableList()
+            return out + onMotion(now)
+        }
         state = State.PROBING
         probeStart = now
         probeFixes.clear()
@@ -100,7 +141,7 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
     }
 
     fun onFix(fix: Fix): List<DetectorOut> = when (state) {
-        State.IDLE -> emptyList()
+        State.IDLE, State.PAUSED -> emptyList()
         State.PROBING -> probeFix(fix)
         State.RECORDING -> recordFix(fix)
     }
@@ -108,17 +149,19 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
     /** Pravidelný tik (např. každých 10 s) pro vyhodnocení časových limitů, i když polohy nepřicházejí. */
     fun onTick(now: Long): List<DetectorOut> = when (state) {
         State.IDLE -> emptyList()
-        State.PROBING -> if (now - probeStart >= cfg.probeTimeoutMs) abortProbe() else emptyList()
+        State.PROBING -> if (now - probeStart >= cfg.probeTimeoutMs) abortProbe(now) else emptyList()
         State.RECORDING -> {
             val lv = lastValid!!
             if (now - lv.time >= cfg.signalLostEndMs) finish(EndReason.SIGNAL_LOST) else emptyList()
         }
+        State.PAUSED -> if (now - pausedAt!! >= cfg.pauseWindowMs) endPaused() else emptyList()
     }
 
     /** Vynucené ukončení (zastavení služby, vypnutí telefonu). */
     fun forceEnd(): List<DetectorOut> = when (state) {
         State.IDLE -> emptyList()
-        State.PROBING -> {
+        State.PAUSED -> endPaused()
+        State.PROBING -> if (pausedAt != null) listOf(DetectorOut.StopGps) + endPaused() else {
             reset(); listOf(DetectorOut.StopGps)
         }
         State.RECORDING -> finish(EndReason.TRACKING_INTERRUPTED)
@@ -127,7 +170,7 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
     // ------------------------------------------------------------------------------------------
 
     private fun probeFix(fix: Fix): List<DetectorOut> {
-        if (fix.time - probeStart >= cfg.probeTimeoutMs) return abortProbe()
+        if (fix.time - probeStart >= cfg.probeTimeoutMs) return abortProbe(fix.time)
         if (fix.accuracy > cfg.maxAccuracyM) return emptyList()
         if (probeFixes.isNotEmpty() && fix.time <= probeFixes.last().time) return emptyList()
         probeFixes.add(fix)
@@ -138,42 +181,74 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
         val dtS = (fix.time - first.time) / 1000.0
         val byDisplacement = dtS > 0 && disp >= cfg.drivingDisplacementM &&
             disp / dtS >= cfg.drivingSpeed && disp / dtS <= cfg.maxPlausibleSpeed
+        // po stání v koloně stačí obyčejný rozjezd (rychlost popojíždění), nemusí to být hned 20 km/h
+        val rolling = pausedAt != null && probeFixes.count { it.hasSpeed && it.speed >= cfg.rollingSpeed } >= cfg.drivingFixesNeeded
 
-        if (fast >= cfg.drivingFixesNeeded || byDisplacement) return startRecording()
+        if (fast >= cfg.drivingFixesNeeded || byDisplacement || rolling) return startRecording()
 
         // Telefon zjevně stojí (např. u okna v kanceláři) – nemá smysl dál svítit GPS.
         if (fix.time - probeStart >= cfg.probeStationaryAbortMs && probeFixes.size >= 10) {
             val recent = probeFixes.filter { fix.time - it.time <= cfg.probeStationaryAbortMs }
             val still = recent.all { Geo.distance(it, fix) <= 30.0 && (!it.hasSpeed || it.speed < 1.0f) }
-            if (still) return abortProbe()
+            if (still) return abortProbe(fix.time)
         }
         return emptyList()
     }
 
-    private fun abortProbe(): List<DetectorOut> {
+    private fun abortProbe(now: Long): List<DetectorOut> {
         failedProbes++
-        reset()
         val cooldown = min((failedProbes - 1) * 60_000L, cfg.maxProbeCooldownMs)
+        if (pausedAt != null) {
+            // pozastavená jízda trvá dál (nebo už vypršela)
+            probeFixes.clear()
+            if (now - pausedAt!! >= cfg.pauseWindowMs) return listOf(DetectorOut.StopGps) + endPaused()
+            state = State.PAUSED
+            return listOf(DetectorOut.StopGps, DetectorOut.ArmMotion(cooldown))
+        }
+        reset()
         return listOf(DetectorOut.StopGps, DetectorOut.ArmMotion(cooldown))
     }
 
     private fun startRecording(): List<DetectorOut> {
         val fixes = ArrayList(probeFixes)
         probeFixes.clear()
-        state = State.RECORDING
         failedProbes = 0
         val first = fixes.first()
+        val out = mutableListOf<DetectorOut>()
+
+        val pause = pausedAt
+        val stopPoint = lastDriving
+        if (pause != null && stopPoint != null) {
+            val d = Geo.distance(stopPoint, first)
+            if (first.time - pause < cfg.pauseWindowMs && d <= cfg.resumeMaxM) {
+                // kolona: pokračuje tatáž jízda
+                pausedAt = null
+                state = State.RECORDING
+                distance = distAtLastDriving
+                if (d <= cfg.resumeCountM) distance += d else out += DetectorOut.GapDetected(stopPoint, first)
+                lastValid = first; anchor = first; lastDriving = first; distAtLastDriving = distance; walkMs = 0
+                outliers.clear()
+                out += DetectorOut.StartGps(cfg.recordIntervalMs)
+                out += DetectorOut.TripResumed
+                if (distance > 0) out += DetectorOut.PointAccepted(first, distance)
+                for (f in fixes.drop(1)) out += recordFix(f)
+                return out
+            }
+            // auto se mezitím přesunulo jinam (nebo pauza vypršela) – předchozí jízda skončila
+            out += endPaused()
+        }
+
+        state = State.RECORDING
         startFix = first
         lastValid = first
         anchor = first
-        stopAnchor = first
-        lastMoving = first
+        lastDriving = first
+        distAtLastDriving = 0.0
+        walkMs = 0
         distance = 0.0
         outliers.clear()
-        val out = mutableListOf<DetectorOut>(
-            DetectorOut.StartGps(cfg.recordIntervalMs),
-            DetectorOut.TripStarted(first),
-        )
+        out += DetectorOut.StartGps(cfg.recordIntervalMs)
+        out += DetectorOut.TripStarted(first)
         for (f in fixes.drop(1)) out += recordFix(f)
         return out
     }
@@ -197,8 +272,8 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
                 out += DetectorOut.GapDetected(last, resume)
                 lastValid = resume
                 anchor = resume
-                stopAnchor = resume
-                lastMoving = resume
+                lastDriving = resume
+                distAtLastDriving = distance
                 return out
             }
             return out
@@ -209,28 +284,40 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
             out += DetectorOut.GapDetected(last, fix)
             lastValid = fix
             anchor = fix
-            lastMoving = fix
-            if (Geo.distance(stopAnchor!!, fix) > cfg.stopRadiusM) stopAnchor = fix
+            lastDriving = fix
+            distAtLastDriving = distance
+            walkMs = 0
             return out
         }
 
         val inc = increment(last, fix, dt, d)
         if (inc > 0.0) {
             distance += inc
-            lastMoving = fix
             out += DetectorOut.PointAccepted(fix, distance)
         }
         lastValid = fix
 
-        // Odpočet stání začíná až v okamžiku, kdy vozidlo skutečně stojí (rychlost ~0 nebo setrvání v okruhu).
-        val sa = stopAnchor!!
-        val movingNow = fix.hasSpeed && fix.speed >= 1.0f
-        if (movingNow || Geo.distance(sa, fix) > cfg.stopRadiusM) {
-            stopAnchor = fix
-        } else if (fix.time - sa.time >= cfg.stopDurationMs) {
-            out += finish(EndReason.STOPPED)
+        val driving = if (fix.hasSpeed) fix.speed >= cfg.rollingSpeed else inc > 0.0
+        val ld = lastDriving!!
+        if (driving) {
+            lastDriving = fix
+            distAtLastDriving = distance
+            walkMs = 0
+        } else {
+            if (fix.hasSpeed && fix.speed >= 0.7f && fix.speed < cfg.rollingSpeed) walkMs += dt
+            if (fix.time - ld.time >= cfg.stopDurationMs) out += stopReached(fix)
         }
         return out
+    }
+
+    /** Vozidlo nejede už [DetectorConfig.stopDurationMs]: konec jízdy, nebo jen stání v koloně? */
+    private fun stopReached(now: Fix): List<DetectorOut> {
+        val ld = lastDriving!!
+        val walkedAway = walkMs >= cfg.walkAwayMs && Geo.distance(ld, now) >= cfg.walkAwayM
+        if (walkedAway || knownPlace(ld.lat, ld.lon)) return finish(EndReason.STOPPED)
+        state = State.PAUSED
+        pausedAt = now.time
+        return listOf(DetectorOut.StopGps, DetectorOut.TripPaused, DetectorOut.ArmMotion(0), DetectorOut.ScheduleTick(cfg.pauseWindowMs))
     }
 
     /**
@@ -270,15 +357,30 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
         return true
     }
 
+    /**
+     * Konec jízdy. Koncem je poslední okamžik, kdy vozidlo jelo – chůze po zaparkování ani
+     * popojetí na parkovišti se do jízdy nepočítá.
+     */
     private fun finish(reason: EndReason): List<DetectorOut> {
         val start = startFix!!
-        val end = lastMoving!!
-        val dist = distance
+        val end = lastDriving!!
+        val dist = distAtLastDriving
         reset()
         failedProbes = 0
         val result: DetectorOut = if (dist < cfg.minTripDistanceM) DetectorOut.TripDiscarded
         else DetectorOut.TripEnded(start, end, dist, reason)
         return listOf(DetectorOut.StopGps, result, DetectorOut.ArmMotion(0))
+    }
+
+    /** Pozastavená jízda definitivně skončila v místě stání. */
+    private fun endPaused(): List<DetectorOut> {
+        val start = startFix!!
+        val end = lastDriving!!
+        val dist = distAtLastDriving
+        reset()
+        val result: DetectorOut = if (dist < cfg.minTripDistanceM) DetectorOut.TripDiscarded
+        else DetectorOut.TripEnded(start, end, dist, EndReason.STOPPED)
+        return listOf(result)
     }
 
     private fun reset() {
@@ -287,9 +389,11 @@ class TripDetector(val cfg: DetectorConfig = DetectorConfig()) {
         startFix = null
         lastValid = null
         anchor = null
-        stopAnchor = null
-        lastMoving = null
+        lastDriving = null
+        distAtLastDriving = 0.0
+        walkMs = 0
         distance = 0.0
+        pausedAt = null
         outliers.clear()
     }
 }

@@ -173,25 +173,29 @@ z instalačního souboru dokázal vyčíst – proto heslo aplikace, ne hlavní 
 | **Polohové služby vypnuté** | uživatel vypnul polohu | Zaeviduje se od–do; stav je červeně v aplikaci. |
 | **Přerušený záznam** | aplikace ukončena během jízdy | Jízda se uzavře posledním změřeným bodem a je tak označena. |
 
-### Pracovní, nebo soukromá?
+### Pracovní, nebo soukromá? (práce na stavbách)
 
-Rozhoduje se v tomto pořadí (automaticky jen při dostatečné jistotě):
+Opěrná místa jsou **domov** (uložený tlačítkem „Jsem doma“) a **stavby**. Stavbu aplikace pozná sama:
+je to místo, kde zaměstnanec v pracovní den (po–pá) stráví mezi 6 a 18 h aspoň 3 hodiny.
+Stavby blíž než 5 km od sebe se berou jako jedna (vjezdy, parkoviště na spaní).
 
-1. **Naučená trasa:** stejná dvojice míst (v libovolném směru) potvrzená ≥ 2× a ≥ 80 % shodně, poslední potvrzení souhlasí.
-2. **Typy míst:** domov ↔ pracoviště podle nastavení; mezi dvěma pracovišti = pracovní; z/do potvrzeného ubytování (s pracovištěm) = pracovní.
-3. **Naučené místo:** místo (kromě domova) potvrzené ≥ 3× a ≥ 90 % shodně – např. zákazník je vždy pracovní, obchod vždy soukromý.
-4. Jinak **„K potvrzení“** – oznámení s tlačítky *Pracovní* / *Soukromá* a karta v aplikaci, včetně návrhu.
+| Jízda | Zařazení |
+|---|---|
+| Domov ↔ stavba (i z krámu u stavby domů) | Pracovní |
+| Stavba → jiná stavba (přesun) | Pracovní |
+| V okolí jedné stavby do 15 km: krám, oběd, spaní v autě, ráno zpět na stavbu | Soukromá |
+| V okolí domova do 15 km (nákupy v Ostravě) | Soukromá |
+| Na nové vzdálené místo | Čeká se, zda tam bude celý den pracovat → pak pracovní; jinak dotaz |
+| Mimo známá místa | Podle dřívějších odpovědí, jinak dotaz jedním klepnutím |
 
-Každé vaše potvrzení se okamžitě použije i na ostatní nezařazené jízdy. Automatická zařazení se do učení
-nezapočítávají (nehrozí, že se chyba sama posílí); kterékoli zařazení lze klepnutím na jízdu změnit.
+Když se později ukáže, že místo je stavba, aplikace zpětně přehodnotí jízdy daného měsíce (dokud nevznikl
+přehled). Odpovědi zaměstnance se nikdy nemění. Kontrola běží každou hodinu.
 
-### Rozpoznávání míst
+### Stání v koloně
 
-Konce jízd do 150 m se slučují do míst. Typ se odvozuje z pobytů:
-**Domov** = místo, kde telefon nejčastěji přenocuje (≥ 3 noci a ≥ 50 % nocí);
-**Pracoviště** = pobyt ≥ 3 h v pracovní dny mezi 8–16 h alespoň ve 3 dnech;
-**Ubytování** = jiné místo s přenocováním (jen návrh – pravidla ho použijí až po vašem potvrzení).
-Klepnutím na jízdu → *Upravit* místo pojmenujete (např. „Zákazník ABC“) a potvrdíte typ.
+Po 4 minutách stání se jízda jen **pozastaví** (GPS se vypne). Rozjede-li se auto do **30 minut** z téhož
+místa, pokračuje tatáž jízda. Jízda skončí hned, jen když auto stojí na známém místě (domov, stavba,
+dříve navštívené) nebo když řidič s telefonem odejde pěšky.
 
 ---
 

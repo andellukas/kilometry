@@ -71,11 +71,13 @@ class FakePlatform : Engine.Platform {
     var gpsInterval: Long? = null
     val armed = ArrayList<Long>()
     val finished = ArrayList<Trip>()
+    val asked = ArrayList<Trip>()
     var changes = 0
     override fun startGps(intervalMs: Long) { gpsInterval = intervalMs }
     override fun stopGps() { gpsInterval = null }
     override fun armMotion(delayMs: Long) { armed += delayMs }
     override fun onTripFinished(trip: Trip) { finished += trip }
+    override fun ask(trip: Trip) { asked += trip }
     override fun onChanged() { changes++ }
 }
 

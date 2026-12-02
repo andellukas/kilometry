@@ -8,7 +8,8 @@ import kotlin.math.abs
 
 class TripDetectorTest {
 
-    private fun run(det: TripDetector, fixes: List<Fix>, tickMs: Long = 10_000, tailMs: Long = 0): List<DetectorOut> {
+    /** Přehraje polohy a pak ještě [tailMs] tiká (výchozí 31 min – vyprší i případná pauza v koloně). */
+    private fun run(det: TripDetector, fixes: List<Fix>, tickMs: Long = 10_000, tailMs: Long = 31 * 60_000L): List<DetectorOut> {
         val out = ArrayList<DetectorOut>()
         var nextTick = fixes.first().time + tickMs
         for (f in fixes) {
@@ -51,7 +52,7 @@ class TripDetectorTest {
         // konec jízdy = příjezd, ne konec čekání na parkovišti
         assertTrue(e.end.time <= driveFixes.last().time + 5_000)
         assertEquals(TripDetector.State.IDLE, det.state)
-        assertTrue(outs.last() is DetectorOut.ArmMotion)
+        assertTrue(outs.any { it is DetectorOut.ArmMotion })
     }
 
     @Test
@@ -241,7 +242,7 @@ class TripDetectorTest {
         val t0 = at(2026, 11, 3, 8, 0)
         det.onMotion(t0)
         val (fixes, length) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 2000.0, 15.0)))
-        run(det, fixes)
+        run(det, fixes, tailMs = 0)
         val e = det.forceEnd().filterIsInstance<DetectorOut.TripEnded>().single()
         assertEquals(EndReason.TRACKING_INTERRUPTED, e.reason)
         assertEquals(length, e.distanceM, length * 0.02)
@@ -263,7 +264,7 @@ class TripDetectorTest {
         val (fixes, length) = sim.drive(t0, 0.0, 0.0, legs, stepMs = if (seed % 2 == 0L) 1000 else 2000)
         var all = fixes + sim.stand(fixes.last().time, e, n, 5 * 60_000)
         if (!withSpeed) all = all.map { it.copy(speed = Float.NaN) }
-        val ended = run(det, all, tailMs = 5 * 60_000).filterIsInstance<DetectorOut.TripEnded>()
+        val ended = run(det, all).filterIsInstance<DetectorOut.TripEnded>()
         assertEquals("jízda $seed", 1, ended.size)
         (ended[0].distanceM - length) / length
     }
@@ -279,5 +280,133 @@ class TripDetectorTest {
     fun manyRandomizedDrives_positionOnly_within3_5Percent() {
         val errs = randomizedErrors(withSpeed = false)
         assertTrue("max. odchylka ${errs.maxOf { abs(it) } * 100} %", errs.all { abs(it) < 0.035 })
+    }
+
+    // ------------------------------------------------------------------ stání v koloně
+
+    private fun ended(outs: List<DetectorOut>) = outs.filterIsInstance<DetectorOut.TripEnded>()
+
+    @Test
+    fun longTrafficJam_staysOneTrip() {
+        val sim = Sim()
+        val det = TripDetector()
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, l1) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 3000.0, 20.0)))
+        // kolona: 25 minut stání (GPS běží jen první 4 minuty, pak se vypne)
+        val jam = sim.stand(a.last().time, 0.0, 3000.0, 5 * 60_000)
+        val outs = ArrayList<DetectorOut>()
+        outs += run(det, a + jam, tailMs = 0)
+        assertEquals(TripDetector.State.PAUSED, det.state)
+        assertTrue(outs.contains(DetectorOut.StopGps))
+        assertTrue(ended(outs).isEmpty())
+        // ticky během stání jízdu neukončí
+        var t = jam.last().time
+        while (t < a.last().time + 25 * 60_000) { t += 60_000; outs += det.onTick(t) }
+        assertTrue(ended(outs).isEmpty())
+        // rozjezd ze stejného místa
+        val resumeAt = a.last().time + 25 * 60_000
+        outs += det.onMotion(resumeAt)
+        val (b, l2) = sim.drive(resumeAt, 0.0, 3000.0, listOf(Sim.Leg(4000.0, 3000.0, 20.0)))
+        outs += run(det, b + sim.stand(b.last().time, 4000.0, 3000.0, 5 * 60_000))
+        assertEquals(1, outs.count { it is DetectorOut.TripStarted })
+        assertEquals(1, outs.count { it == DetectorOut.TripResumed })
+        val e = ended(outs).single()
+        assertEquals(l1 + l2, e.distanceM, (l1 + l2) * 0.02)
+        assertTrue("konec = příjezd, ne konec čekání", e.end.time <= b.last().time + 5_000)
+    }
+
+    @Test
+    fun parkAndWalkAway_endsAtCar_withoutWalkingDistance() {
+        val sim = Sim()
+        val det = TripDetector()
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, length) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 3000.0, 15.0)))
+        val stop = sim.stand(a.last().time, 0.0, 3000.0, 20_000)
+        val (walk, _) = sim.drive(stop.last().time, 0.0, 3000.0, listOf(Sim.Leg(120.0, 3000.0, 1.4)))
+        val office = sim.stand(walk.last().time, 120.0, 3000.0, 4 * 60_000)
+        val outs = run(det, a + stop + walk + office, tailMs = 0)
+        val e = ended(outs).single()
+        assertEquals(length, e.distanceM, length * 0.02)
+        assertTrue(e.end.time <= a.last().time + 5_000)
+        assertEquals(TripDetector.State.IDLE, det.state)
+    }
+
+    @Test
+    fun stopAtKnownPlace_endsAfterFourMinutes() {
+        val sim = Sim()
+        val det = TripDetector(knownPlace = { _, _ -> true })
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, length) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 3000.0, 15.0)))
+        val outs = run(det, a + sim.stand(a.last().time, 0.0, 3000.0, 5 * 60_000), tailMs = 0)
+        assertEquals(length, ended(outs).single().distanceM, length * 0.02)
+    }
+
+    @Test
+    fun pausedWithoutMovement_endsAfterWindow_atArrival() {
+        val sim = Sim()
+        val det = TripDetector()
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, _) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 3000.0, 15.0)))
+        val outs = run(det, a + sim.stand(a.last().time, 0.0, 3000.0, 5 * 60_000), tailMs = 0)
+        assertTrue(outs.contains(DetectorOut.ScheduleTick(det.cfg.pauseWindowMs)))
+        assertTrue(det.onTick(a.last().time + 20 * 60_000).isEmpty())
+        val e = ended(det.onTick(a.last().time + 4 * 60_000 + det.cfg.pauseWindowMs + 1_000)).single()
+        assertEquals(EndReason.STOPPED, e.reason)
+        assertTrue(e.end.time <= a.last().time + 5_000)
+    }
+
+    @Test
+    fun pausedThenWalking_doesNotResume() {
+        val sim = Sim()
+        val det = TripDetector()
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, _) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 3000.0, 15.0)))
+        val outs = ArrayList(run(det, a + sim.stand(a.last().time, 0.0, 3000.0, 5 * 60_000), tailMs = 0))
+        val m = a.last().time + 10 * 60_000
+        outs += det.onMotion(m)
+        val (walk, _) = sim.drive(m, 0.0, 3000.0, listOf(Sim.Leg(150.0, 3000.0, 1.3)))
+        outs += run(det, walk, tailMs = 3 * 60_000L)
+        assertEquals(TripDetector.State.PAUSED, det.state)
+        assertTrue(outs.none { it == DetectorOut.TripResumed })
+        outs += det.onTick(a.last().time + 40 * 60_000)
+        assertEquals(1, ended(outs).size)
+    }
+
+    @Test
+    fun pausedThenDrivingFromElsewhere_isNewTrip() {
+        val sim = Sim()
+        val det = TripDetector()
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, l1) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 3000.0, 15.0)))
+        val outs = ArrayList(run(det, a + sim.stand(a.last().time, 0.0, 3000.0, 5 * 60_000), tailMs = 0))
+        val m = a.last().time + 15 * 60_000
+        outs += det.onMotion(m)
+        val (b, _) = sim.drive(m, 5000.0, 3000.0, listOf(Sim.Leg(5000.0, 6000.0, 15.0)))
+        outs += run(det, b + sim.stand(b.last().time, 5000.0, 6000.0, 5 * 60_000))
+        assertEquals(2, outs.count { it is DetectorOut.TripStarted })
+        val e = ended(outs)
+        assertEquals(2, e.size)
+        assertEquals(l1, e[0].distanceM, l1 * 0.02)
+    }
+
+    @Test
+    fun stopAndGoCrawl_isCountedOnResume() {
+        val sim = Sim()
+        val det = TripDetector()
+        val t0 = at(2026, 11, 3, 8, 0)
+        det.onMotion(t0)
+        val (a, l1) = sim.drive(t0, 0.0, 0.0, listOf(Sim.Leg(0.0, 2000.0, 15.0)))
+        // popojíždění 1,5 m/s po 200 m, pak zase jízda
+        val (crawl, l2) = sim.drive(a.last().time, 0.0, 2000.0, listOf(Sim.Leg(0.0, 2200.0, 1.5)))
+        val (b, l3) = sim.drive(crawl.last().time, 0.0, 2200.0, listOf(Sim.Leg(0.0, 4200.0, 15.0)))
+        val outs = run(det, a + crawl + b + sim.stand(b.last().time, 0.0, 4200.0, 5 * 60_000))
+        val e = ended(outs).single()
+        assertEquals(l1 + l2 + l3, e.distanceM, (l1 + l2 + l3) * 0.02)
     }
 }
