@@ -1,0 +1,67 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+}
+
+// Podpisový klíč pro release: proměnné prostředí nebo ~/.gradle/gradle.properties
+// KM_KEYSTORE (cesta k .jks), KM_KEYSTORE_PASSWORD, KM_KEY_ALIAS, KM_KEY_PASSWORD
+fun secret(name: String): String? = (findProperty(name) as String?) ?: System.getenv(name)
+
+android {
+    namespace = "cz.kilometry"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "cz.kilometry"
+        minSdk = 26          // Android 8.0
+        targetSdk = 35       // Android 15
+        versionCode = 1
+        versionName = "1.0.0"
+    }
+
+    signingConfigs {
+        create("release") {
+            val ks = secret("KM_KEYSTORE")
+            if (ks != null && file(ks).exists()) {
+                storeFile = file(ks)
+                storePassword = secret("KM_KEYSTORE_PASSWORD")
+                keyAlias = secret("KM_KEY_ALIAS")
+                keyPassword = secret("KM_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
+            val rel = signingConfigs.getByName("release")
+            // bez vlastního klíče se release podepíše ladicím klíčem (instalovatelné, ale aktualizace
+            // pak musí být podepsány stejným ladicím klíčem – pro firemní nasazení použijte vlastní klíč)
+            signingConfig = if (rel.storeFile != null) rel else signingConfigs.getByName("debug")
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    lint {
+        abortOnError = false   // zpráva lint se vytvoří vždy; závažné (fatal) chyby zastaví release build
+        checkReleaseBuilds = true
+        // aplikace je záměrně jen česká a bez knihoven AndroidX
+        disable += setOf("MissingTranslation", "SetTextI18n", "HardcodedText", "ObsoleteSdkInt", "GradleDependency", "OldTargetApi")
+    }
+    packaging {
+        resources.excludes += setOf("DebugProbesKt.bin")
+    }
+}
+
+dependencies {
+    // Aplikace nemá žádné běhové závislosti kromě standardní knihovny Kotlin.
+    testImplementation("junit:junit:4.13.2")
+}
