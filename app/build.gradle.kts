@@ -30,6 +30,8 @@ android {
         cfg("KM_SMTP_USER", "")
         cfg("KM_SMTP_PASSWORD", "")
         cfg("KM_MAIL_FROM", "")
+        // Zkušební odesílání bez hesla: přeposílací služba FormSubmit (příjemce jednou potvrdí odkaz v e-mailu)
+        cfg("KM_RELAY_URL", "https://formsubmit.co/ajax/vyskovepraceandel@gmail.com")
     }
 
     buildFeatures {

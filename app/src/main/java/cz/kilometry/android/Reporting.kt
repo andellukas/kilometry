@@ -39,7 +39,9 @@ object Reporting {
                 val store = app.store
                 val now = System.currentTimeMillis()
                 ReportQueue(store).prepareDue(now)
-                val delivery = ReportDelivery(store, { cfg, msg -> client().send(cfg, msg) }, { Settings.smtpConfig(store) })
+                val delivery = ReportDelivery(store, { cfg, msg ->
+                    if (cfg.relayUrl != null) RelaySender.send(cfg.relayUrl, msg) else client().send(cfg, msg)
+                }, { Settings.smtpConfig(store) })
                 val res = delivery.deliverDue(retryTransientNow, force)
                 if (res.sent.isNotEmpty() || res.pending == 0) Notifications.cancel(ctx, Notifications.ID_ALERT_REPORT)
                 // Upozornit jen na chybu, kterou nevyřeší samo opakování (např. změněné heslo firemního e-mailu).
