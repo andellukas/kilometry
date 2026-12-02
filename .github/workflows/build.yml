@@ -40,6 +40,12 @@ jobs:
           KM_KEYSTORE_PASSWORD: ${{ secrets.KM_KEYSTORE_PASSWORD }}
           KM_KEY_ALIAS: ${{ secrets.KM_KEY_ALIAS }}
           KM_KEY_PASSWORD: ${{ secrets.KM_KEY_PASSWORD }}
+          KM_SMTP_HOST: ${{ secrets.KM_SMTP_HOST }}
+          KM_SMTP_PORT: ${{ secrets.KM_SMTP_PORT }}
+          KM_SMTP_SECURITY: ${{ secrets.KM_SMTP_SECURITY }}
+          KM_SMTP_USER: ${{ secrets.KM_SMTP_USER }}
+          KM_SMTP_PASSWORD: ${{ secrets.KM_SMTP_PASSWORD }}
+          KM_MAIL_FROM: ${{ secrets.KM_MAIL_FROM }}
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest lintDebug assembleRelease

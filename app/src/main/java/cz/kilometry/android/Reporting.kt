@@ -6,13 +6,11 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import cz.kilometry.core.Format
-import cz.kilometry.core.MailMessage
 import cz.kilometry.core.ReportDelivery
 import cz.kilometry.core.ReportQueue
 import cz.kilometry.core.ReportSchedule
 import cz.kilometry.core.ReportStatus
 import cz.kilometry.core.SmtpClient
-import cz.kilometry.core.SmtpConfig
 import java.time.Instant
 import java.time.YearMonth
 import java.time.ZoneId
@@ -44,14 +42,17 @@ object Reporting {
                 val delivery = ReportDelivery(store, { cfg, msg -> client().send(cfg, msg) }, { Settings.smtpConfig(store) })
                 val res = delivery.deliverDue(retryTransientNow, force)
                 if (res.sent.isNotEmpty() || res.pending == 0) Notifications.cancel(ctx, Notifications.ID_ALERT_REPORT)
-                val stuck = store.reports().filter { it.status != ReportStatus.SENT && it.lastErrorPermanent }
+                // Upozornit jen na chybu, kterou nevyřeší samo opakování (např. změněné heslo firemního e-mailu).
+                // Nedokončené firemní nastavení zaměstnance neobtěžuje – nemůže s ním nic udělat.
+                val stuck = store.reports().filter {
+                    it.status != ReportStatus.SENT && it.lastErrorPermanent && it.lastError?.contains("není nastaveno") != true
+                }
                 if (stuck.isNotEmpty() && res.failed.isNotEmpty()) {
-                    val r = stuck.first()
-                    val m = YearMonth.parse(r.month)
+                    val m = YearMonth.parse(stuck.first().month)
                     Notifications.alert(
                         ctx, Notifications.ID_ALERT_REPORT,
-                        "Report za ${Format.monthName(m)} nelze odeslat",
-                        (r.lastError ?: "Neznámá chyba") + "\nOtevřete aplikaci a zkontrolujte nastavení e-mailu.",
+                        "Přehled za ${Format.MONTHS[m.monthValue - 1]} se nepodařilo odeslat",
+                        Settings.plainError(stuck.first().lastError),
                     )
                 }
                 schedule(ctx)
@@ -62,29 +63,6 @@ object Reporting {
             } finally {
                 done?.invoke()
             }
-        }
-    }
-
-    /** Zkušební e-mail pro ověření nastavení. Výsledek: null = úspěch, jinak text chyby. */
-    fun sendTest(c: Context, cfg: SmtpConfig, result: (String?) -> Unit) {
-        exec.execute {
-            val err = try {
-                val z = ZoneId.systemDefault()
-                client().send(
-                    cfg, MailMessage(
-                        "Pracovní kilometry – zkušební zpráva",
-                        "Odesílání měsíčních reportů z aplikace Pracovní kilometry je správně nastaveno.\r\n" +
-                            "Report za každý měsíc bude odeslán automaticky 1. den následujícího měsíce v 7:00.",
-                        null, emptyList(),
-                        "test-${System.currentTimeMillis()}@" + cfg.from.substringAfter('@', "localhost"),
-                        Instant.now().atZone(z),
-                    )
-                )
-                null
-            } catch (e: Exception) {
-                e.message ?: e.javaClass.simpleName
-            }
-            result(err)
         }
     }
 
@@ -118,9 +96,8 @@ object Reporting {
                 if (n > 0) {
                     Notifications.alert(
                         ctx, Notifications.ID_ALERT_REPORT,
-                        "Zítra v 7:00 se odešle report za ${Format.monthName(m)}",
-                        "$n ${if (n == 1) "jízda není zařazena" else if (n in 2..4) "jízdy nejsou zařazeny" else "jízd není zařazeno"}. " +
-                            "Zařaďte je jedním klepnutím v aplikaci, jinak budou v reportu uvedeny jako nezařazené.",
+                        "Zítra ráno odchází přehled kilometrů",
+                        "U ${if (n == 1) "1 jízdy" else "$n jízd"} ještě nevíme, jestli byla pracovní. Otevřete aplikaci a klepněte na Pracovní nebo Soukromá.",
                     )
                 }
             } finally {

@@ -1,82 +1,40 @@
 package cz.kilometry.android
 
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
-import android.util.Base64
-import cz.kilometry.core.Keys
+import cz.kilometry.BuildConfig
 import cz.kilometry.core.SmtpConfig
 import cz.kilometry.core.SmtpSecurity
 import cz.kilometry.core.Store
-import java.security.KeyStore
-import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
 
-/** Heslo k e-mailu je šifrováno klíčem v systémovém úložišti klíčů Android (klíč nelze z telefonu vyjmout). */
-object Secrets {
-    private const val ALIAS = "kilometry_smtp"
-
-    private fun key(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build()
-        )
-        return gen.generateKey()
-    }
-
-    fun encrypt(plain: String): String {
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.ENCRYPT_MODE, key())
-        val ct = c.doFinal(plain.toByteArray(Charsets.UTF_8))
-        return Base64.encodeToString(c.iv + ct, Base64.NO_WRAP)
-    }
-
-    fun decrypt(enc: String): String? = try {
-        val all = Base64.decode(enc, Base64.NO_WRAP)
-        val c = Cipher.getInstance("AES/GCM/NoPadding")
-        c.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, all, 0, 12))
-        String(c.doFinal(all, 12, all.size - 12), Charsets.UTF_8)
-    } catch (e: Exception) {
-        null
-    }
-}
-
-data class MailProvider(val name: String, val host: String, val port: Int, val security: SmtpSecurity, val note: String)
-
+/**
+ * Firemní přednastavení. Odesílací e-mailový účet se do aplikace vkládá při sestavení
+ * (tajné hodnoty v GitHubu: KM_SMTP_HOST, KM_SMTP_USER, KM_SMTP_PASSWORD…) – zaměstnanec nic nenastavuje.
+ */
 object Settings {
-    val PROVIDERS = listOf(
-        MailProvider("Seznam.cz / Email.cz", "smtp.seznam.cz", 465, SmtpSecurity.SSL_TLS, "Přihlašovací jméno je celá e-mailová adresa."),
-        MailProvider("Gmail", "smtp.gmail.com", 465, SmtpSecurity.SSL_TLS, "Je nutné „heslo aplikace“ (účet Google → Zabezpečení → Dvoufázové ověření → Hesla aplikací)."),
-        MailProvider("Microsoft 365 / Outlook", "smtp.office365.com", 587, SmtpSecurity.STARTTLS, "Organizace musí mít povoleno „SMTP AUTH“ pro schránku."),
-        MailProvider("Centrum.cz / Atlas.cz", "smtp.centrum.cz", 465, SmtpSecurity.SSL_TLS, "Přihlašovací jméno je celá e-mailová adresa."),
-        MailProvider("Firemní / jiný server", "", 465, SmtpSecurity.SSL_TLS, "Údaje získáte od správce IT."),
-    )
+    val EMPLOYER_EMAIL: String = BuildConfig.KM_MAIL_TO
+    val DEFAULT_EMPLOYEE: String = BuildConfig.KM_EMPLOYEE
 
+    /** Odesílací účet z firemního přednastavení, nebo null, pokud zatím není dodán. */
+    @Suppress("UNUSED_PARAMETER")
     fun smtpConfig(store: Store): SmtpConfig? {
-        val host = store.get(Keys.SMTP_HOST)?.trim().orEmpty()
-        val pass = store.get(Keys.SMTP_PASSWORD_ENC)?.let { Secrets.decrypt(it) } ?: return null
         val cfg = SmtpConfig(
-            host = host,
-            port = store.get(Keys.SMTP_PORT)?.toIntOrNull() ?: 465,
-            security = runCatching { SmtpSecurity.valueOf(store.get(Keys.SMTP_SECURITY) ?: "SSL_TLS") }.getOrDefault(SmtpSecurity.SSL_TLS),
-            username = store.get(Keys.SMTP_USER)?.trim().orEmpty(),
-            password = pass,
-            from = store.get(Keys.MAIL_FROM)?.trim().orEmpty(),
-            to = parseRecipients(store.get(Keys.MAIL_TO).orEmpty()),
-            bccSelf = store.get(Keys.BCC_SELF) != "0",
+            host = BuildConfig.KM_SMTP_HOST,
+            port = BuildConfig.KM_SMTP_PORT.toIntOrNull() ?: 465,
+            security = if (BuildConfig.KM_SMTP_SECURITY.equals("STARTTLS", true)) SmtpSecurity.STARTTLS else SmtpSecurity.SSL_TLS,
+            username = BuildConfig.KM_SMTP_USER,
+            password = BuildConfig.KM_SMTP_PASSWORD,
+            from = BuildConfig.KM_MAIL_FROM.ifBlank { BuildConfig.KM_SMTP_USER },
+            to = EMPLOYER_EMAIL.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
+            bccSelf = false,
         )
         return if (cfg.isComplete()) cfg else null
     }
 
-    fun parseRecipients(s: String): List<String> =
-        s.split(',', ';', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }
-
-    fun isValidEmail(s: String) = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$").matches(s.trim())
+    /** Technickou chybu odeslání převede na větu, které rozumí každý. */
+    fun plainError(e: String?): String = when {
+        e == null -> "Odešle se, jakmile to půjde."
+        e.contains("není nastaveno", true) -> "Firma ještě nedokončila nastavení odesílání – přehled odejde hned potom."
+        e.contains("Přihlášení", true) || e.contains("535") -> "Odesílací e-mail firmy nepřijal heslo. Dejte prosím vědět v kanceláři."
+        e.contains("spojení", true) || e.contains("connect", true) || e.contains("host", true) -> "Telefon nemá internet. Odešle se, jakmile bude připojení."
+        else -> "Zkusí se to znovu automaticky. Kdyby to trvalo déle než den, dejte vědět v kanceláři."
+    }
 }

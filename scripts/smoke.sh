@@ -1,39 +1,49 @@
 #!/bin/bash
-# Kouřový test na emulátoru: instalace release APK, spuštění bez oprávnění i s nimi,
-# otevření nastavení, kontrola, že aplikace nespadla. Při pádu test selže.
-APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+# Test na emulátoru: (1) vydané APK – spuštění bez oprávnění i s nimi, nastavení, žádný pád;
+# (2) ladicí APK s ukázkovými daty – snímky obrazovek všech částí aplikace.
+REL=$(ls app/build/outputs/apk/release/*.apk | head -1)
+DBG=$(ls app/build/outputs/apk/debug/*.apk | head -1)
 PKG=cz.kilometry
 ACT=$PKG/cz.kilometry.android.MainActivity
 LOG=/tmp/app.log
 : > $LOG
 shot() { echo "=== SCREENSHOT $1 ==="; adb exec-out screencap -p | base64 -w0; echo; echo "=== /SCREENSHOT ==="; }
-ui_has() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | grep -q "$1"; }
-tap_desc() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  B=$(adb shell cat /sdcard/ui.xml | tr '>' '\n' | grep "content-desc=\"$1\"" | grep -o 'bounds="[^"]*"' | head -1 | grep -o '[0-9]\+')
-  set -- $B; [ -n "$4" ] && adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 ))
-}
+dump() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1; adb shell cat /sdcard/ui.xml | tr '>' '\n'; }
+ui_has() { dump | grep -q "$1"; }
+tapb() { set -- $(echo "$1" | grep -o 'bounds="[^"]*"' | head -1 | grep -o '[0-9]\+'); [ -n "$4" ] && adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); }
+tap_desc() { tapb "$(dump | grep "content-desc=\"$1\"" | head -1)"; }
+tap_text() { tapb "$(dump | grep "text=\"$1" | head -1)"; }
+grant() { for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done; adb shell dumpsys deviceidle whitelist +$PKG >/dev/null; }
 check() { adb logcat -d >> $LOG; adb logcat -c; adb shell pidof $PKG >/dev/null && echo "OK: proces běží ($1)" || echo "CHYBA: proces neběží ($1)"; }
 
-adb install -r "$APK"
-adb logcat -c
-adb shell am start -W -n $ACT; sleep 8; check "první spuštění bez oprávnění"
-ui_has "Sledování nefunguje" && echo "OK: zobrazen požadavek na oprávnění"
-shot bez-opravneni
-for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done
-adb shell dumpsys deviceidle whitelist +$PKG
-adb shell am force-stop $PKG
-adb shell am start -W -n $ACT; sleep 12; check "spuštění s oprávněními"
-ui_has "Sledování aktivní" && echo "OK: stav Sledování aktivní"
-adb shell dumpsys activity services $PKG | grep -q "isForeground=true" && echo "OK: služba sledování běží na popředí"
-shot hlavni
-tap_desc "Nastavení"; sleep 3; check "dialog nastavení"
-ui_has "Odesílání z vašeho e-mailu" && echo "OK: nastavení otevřeno"
-shot nastaveni
-adb shell input keyevent KEYCODE_BACK; sleep 2
-adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.HOME >/dev/null; sleep 3
-adb shell am start -W -n $ACT; sleep 4; check "návrat do aplikace"
+adb install -r "$REL"; adb logcat -c
+adb shell am start -W -n $ACT; sleep 8; check "první spuštění"
+ui_has "Dokončete nastavení" && echo "OK: průvodce nastavením"
+shot 1-pruvodce
+grant; adb shell am force-stop $PKG
+adb shell am start -W -n $ACT; sleep 10; check "s oprávněními"
+ui_has "Vše funguje" && echo "OK: Vše funguje"
+ui_has "Dokončete nastavení" && echo "CHYBA: průvodce nezmizel" || echo "OK: průvodce po dokončení zmizel"
+adb shell dumpsys activity services $PKG | grep -q "isForeground=true" && echo "OK: sledování běží na pozadí"
+tap_desc "Nastavení"; sleep 3; check "nastavení"; ui_has "Jan Wáclav" && echo "OK: přednastavené jméno"
+adb shell input keyevent KEYCODE_BACK; sleep 1
+
+adb uninstall $PKG >/dev/null; adb install "$DBG"; grant
+adb shell am broadcast -n $PKG/cz.kilometry.android.DemoReceiver >/dev/null; sleep 2
+adb shell am start -W -n $ACT; sleep 8; check "ukázková data"
+shot 2-hlavni
+adb shell input swipe 500 1800 500 500 400; sleep 2; shot 3-hlavni-dole
+adb shell input swipe 500 1800 500 400 400; sleep 2; shot 4-hlavni-konec
+adb shell input swipe 500 500 500 2000 300; adb shell input swipe 500 500 500 2000 300; sleep 2
+tap_text "Stavba Slavkov → Místo"; sleep 2; check "detail jízdy"; shot 5-detail-jizdy
+tap_desc "Přejmenovat místo"; sleep 2; check "místo"; shot 6-misto
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_desc "Nastavení"; sleep 2; check "nastavení"; shot 7-nastaveni
+adb shell input keyevent KEYCODE_BACK; sleep 1
+tap_text "Pracovní"; sleep 3; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
+adb shell cmd uimode night yes 2>/dev/null; sleep 3; adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "tmavý režim"; shot 9-tmavy
+adb shell cmd uimode night no 2>/dev/null
 echo "=== CHYBY APLIKACE ==="
-grep -E "FATAL EXCEPTION|AndroidRuntime: (Process|Caused by|java|	at cz)" $LOG | grep -B2 -A20 "Process: $PKG" | head -60
+grep -E "FATAL EXCEPTION|AndroidRuntime: (Process|Caused by|java|	at cz)" $LOG | grep -A20 "Process: $PKG" | head -60
 if grep -A1 "FATAL EXCEPTION" $LOG | grep -q "Process: $PKG"; then echo "TEST SELHAL: aplikace spadla"; exit 1; fi
 echo "TEST PROŠEL: žádný pád"

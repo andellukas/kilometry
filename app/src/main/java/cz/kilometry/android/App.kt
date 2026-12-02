@@ -26,6 +26,7 @@ class App : Application() {
         super.onCreate()
         instance = this
         store = SqliteStore(this)
+        io.execute { if (store.get(cz.kilometry.core.Keys.EMPLOYEE) == null) store.put(cz.kilometry.core.Keys.EMPLOYEE, Settings.DEFAULT_EMPLOYEE) }
         Notifications.createChannels(this)
     }
 

@@ -27,19 +27,19 @@ object Notifications {
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
-            NotificationChannel(CH_STATUS, "Stav sledování", NotificationManager.IMPORTANCE_LOW).apply {
-                description = "Trvalé oznámení, že evidence jízd běží"
+            NotificationChannel(CH_STATUS, "Aplikace běží", NotificationManager.IMPORTANCE_LOW).apply {
+                description = "Ukazuje, že se jízdy zapisují"
                 setShowBadge(false)
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_TRIPS, "Jízdy k potvrzení", NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Jízda, kterou je potřeba zařadit jako pracovní nebo soukromou"
+            NotificationChannel(CH_TRIPS, "Otázky po jízdě", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Byla to pracovní jízda?"
             }
         )
         nm.createNotificationChannel(
-            NotificationChannel(CH_ALERTS, "Problémy", NotificationManager.IMPORTANCE_HIGH).apply {
-                description = "Sledování nefunguje nebo report nelze odeslat"
+            NotificationChannel(CH_ALERTS, "Důležité", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Když něco nefunguje"
             }
         )
     }
@@ -66,7 +66,7 @@ object Notifications {
         p == null -> "Neznámé místo"
         !p.name.isNullOrBlank() -> p.name.trim()
         p.type != PlaceType.UNKNOWN -> Format.placeTypeName(p.type)
-        else -> "Místo č. ${p.id}"
+        else -> "Místo ${p.id}"
     }
 
     fun tripToConfirm(c: Context, t: Trip, places: Map<Long, Place>) {
@@ -83,15 +83,15 @@ object Notifications {
             return Notification.Action.Builder(null, label, pi).build()
         }
         val hint = when (t.suggestion) {
-            TripClass.WORK -> " · návrh: pracovní"
-            TripClass.PRIVATE -> " · návrh: soukromá"
+            TripClass.WORK -> "\nNejspíš pracovní"
+            TripClass.PRIVATE -> "\nNejspíš soukromá"
             else -> ""
         }
         val n = Notification.Builder(c, CH_TRIPS)
             .setSmallIcon(R.drawable.ic_stat)
-            .setContentTitle("Jízda ${Format.km(t.distanceM)} km – pracovní, nebo soukromá?")
-            .setContentText("${Format.shortDate(t.startTime, z)} ${Format.time(t.startTime, z)}–${Format.time(t.endTime, z)} · $route$hint")
-            .setStyle(Notification.BigTextStyle().bigText("${Format.shortDate(t.startTime, z)} ${Format.time(t.startTime, z)}–${Format.time(t.endTime, z)}\n$route$hint"))
+            .setContentTitle("Byla to pracovní jízda? (${Format.km(t.distanceM)} km)")
+            .setContentText(route)
+            .setStyle(Notification.BigTextStyle().bigText("$route\n${Format.time(t.startTime, z)} – ${Format.time(t.endTime, z)}$hint"))
             .setContentIntent(openApp(c))
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)

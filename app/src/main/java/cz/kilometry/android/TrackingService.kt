@@ -60,8 +60,8 @@ class TrackingService : Service(), Engine.Platform {
             if (!Health.canTrack(c)) {
                 if (fromBackground) {
                     Notifications.alert(
-                        c, Notifications.ID_ALERT_TRACKING, "Jízdy se nezaznamenávají",
-                        "Aplikace nemá oprávnění k poloze „Vždy“. Otevřete ji a oprávnění povolte.",
+                        c, Notifications.ID_ALERT_TRACKING, "Jízdy se nezapisují",
+                        "Otevřete aplikaci Pracovní km a dokončete nastavení.",
                     )
                 }
                 return
@@ -70,8 +70,8 @@ class TrackingService : Service(), Engine.Platform {
                 c.startForegroundService(Intent(c, TrackingService::class.java))
             } catch (e: Exception) {
                 Notifications.alert(
-                    c, Notifications.ID_ALERT_TRACKING, "Sledování se nepodařilo obnovit",
-                    "Otevřete aplikaci Pracovní kilometry, sledování se tím znovu spustí.",
+                    c, Notifications.ID_ALERT_TRACKING, "Jízdy se nezapisují",
+                    "Otevřete aplikaci Pracovní km – tím se zase zapne.",
                 )
             }
         }
@@ -99,7 +99,7 @@ class TrackingService : Service(), Engine.Platform {
 
     override fun onCreate() {
         super.onCreate()
-        val ok = startForegroundSafe(Notifications.status(this, "Pracovní kilometry", "Spouštím sledování…"))
+        val ok = startForegroundSafe(Notifications.status(this, "Pracovní km", "Zapínám…"))
         if (!ok || !Health.canTrack(this)) {
             stopped = true
             stopSelf()
@@ -178,8 +178,8 @@ class TrackingService : Service(), Engine.Platform {
         true
     } catch (e: Exception) {
         Notifications.alert(
-            this, Notifications.ID_ALERT_TRACKING, "Sledování se nepodařilo spustit",
-            "Otevřete aplikaci a zkontrolujte oprávnění k poloze. (${e.javaClass.simpleName})",
+            this, Notifications.ID_ALERT_TRACKING, "Jízdy se nezapisují",
+            "Otevřete aplikaci Pracovní km a dokončete nastavení.",
         )
         false
     }
@@ -361,16 +361,16 @@ class TrackingService : Service(), Engine.Platform {
     }
 
     private fun statusText(): Pair<String, String> {
-        if (!Health.gpsEnabled(this)) return "Polohové služby jsou vypnuté" to "Jízdy se nyní nezaznamenávají"
+        if (!Health.gpsEnabled(this)) return "Poloha v telefonu je vypnutá" to "Zapněte ji, jinak se jízdy nezapisují"
         return when (engine.detector.state) {
-            TripDetector.State.RECORDING -> "Probíhá jízda" to "Změřeno ${Format.km(engine.currentDistanceM)} km"
-            TripDetector.State.PROBING -> "Sledování aktivní" to "Zjišťuji, zda jde o jízdu autem…"
+            TripDetector.State.RECORDING -> "Jedete" to "Zatím ${Format.km(engine.currentDistanceM)} km"
+            TripDetector.State.PROBING -> "Pracovní km" to "Zjišťuji, jestli jedete autem…"
             TripDetector.State.IDLE -> {
                 val z = ZoneId.systemDefault()
                 val s = MonthSummary.of(app.store, YearMonth.now(z), z)
                 val pending = s.pending.size
-                "Sledování aktivní" to ("${Format.monthName(s.month).replaceFirstChar { it.uppercase() }}: " +
-                    "${Format.km(s.workM)} pracovních km" + if (pending > 0) " · $pending k potvrzení" else "")
+                "Pracovní km: ${Format.km(s.workM)} km" to (if (pending > 0) "U $pending ${if (pending == 1) "jízdy" else "jízd"} čekáme na vaši odpověď"
+                    else "Vše funguje, jízdy se zapisují samy")
             }
         }
     }
