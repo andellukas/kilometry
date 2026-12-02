@@ -60,20 +60,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this)
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = ui.p.bg
-        if (Build.VERSION.SDK_INT >= 30) {
-            window.setDecorFitsSystemWindows(false)
-            val light = if (ui.p.dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
-            window.insetsController?.setSystemBarsAppearance(
-                light, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
-                (if (ui.p.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
-        }
-
         val scroll = ScrollView(this).apply { setBackgroundColor(ui.p.bg); isFillViewport = true }
         content = ui.vertical(16)
         scroll.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
@@ -89,6 +75,20 @@ class MainActivity : Activity() {
             insets
         }
         setContentView(scroll)
+        // Systémové lišty až po setContentView – dříve okno ještě neexistuje (na Androidu 11+ by aplikace spadla).
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = ui.p.bg
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+            val light = if (ui.p.dark) 0 else WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+            window.insetsController?.setSystemBarsAppearance(
+                light, WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS,
+            )
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                (if (ui.p.dark) 0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR)
+        }
     }
 
     override fun onResume() {
