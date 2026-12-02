@@ -238,7 +238,7 @@ class Sheet(private val a: Activity, val ui: Ui, title: String?, private val ful
     init {
         val root = ui.vertical()
         if (full) {
-            root.setBackgroundColor(p.bg)
+            root.setBackgroundColor(p.card)
             val bar = ui.horizontal().apply { setPadding(ui.dp(12), ui.dp(10), ui.dp(16), ui.dp(6)) }
             bar.addView(ui.iconButton(R.drawable.ic_close, "Zavřít") { dialog.dismiss() })
             bar.addView(ui.text(title ?: "", 20f, p.text, bold = true).apply { setPadding(ui.dp(14), 0, 0, 0) })
@@ -262,8 +262,8 @@ class Sheet(private val a: Activity, val ui: Ui, title: String?, private val ful
         dialog.window?.let { w ->
             if (full) {
                 w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                @Suppress("DEPRECATION") w.statusBarColor = p.bg
-                @Suppress("DEPRECATION") w.navigationBarColor = p.bg
+                @Suppress("DEPRECATION") w.statusBarColor = p.card
+                @Suppress("DEPRECATION") w.navigationBarColor = p.card
                 @Suppress("DEPRECATION") w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             } else {
                 w.setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))

@@ -10,8 +10,8 @@ Běží na pozadí i při zamčeném telefonu, bez internetu, bez serveru a bez 
 
 1. [Co aplikace umí](#1-co-aplikace-umí)
 2. [Instalace](#2-instalace)
-3. [První spuštění (5 minut)](#3-první-spuštění)
-4. [Nastavení odesílání e-mailu](#4-nastavení-odesílání-e-mailu)
+3. [První spuštění](#3-první-spuštění)
+4. [Firemní přednastavení a odesílání přehledu](#4-firemní-přednastavení-a-odesílání-přehledu)
 5. [Jak to funguje](#5-jak-to-funguje)
 6. [Ochrana soukromí](#6-ochrana-soukromí)
 7. [Měsíční report](#7-měsíční-report)
@@ -36,7 +36,7 @@ Běží na pozadí i při zamčeném telefonu, bez internetu, bez serveru a bez 
 | Baterie | GPS svítí jen při jízdě a krátce při ověřování pohybu. V klidu jen hardwarový senzor. |
 | Soukromí | Soukromé jízdy zaměstnavatel nedostane vůbec – ani trasu, ani počet, ani kilometry. |
 | Výpadky měření | Nic se nedopočítává. Každý výpadek se eviduje a je vidět v aplikaci i v reportu. |
-| Report 1. den v 7:00 | Přesný budík, fronta s opakováním, ochrana proti duplicitám. |
+| Report 1. den v 7:00 | Automaticky na info@vyskovepraceandel.cz, fronta s opakováním, ochrana proti duplicitám. |
 
 Aplikace nemá **žádné běhové závislosti** (žádné AndroidX, Google Play Services ani knihovny třetích stran),
 nepotřebuje žádný server a nemá provozní náklady.
@@ -93,50 +93,46 @@ Potřebujete JDK 17 a Android SDK (proměnná `ANDROID_HOME`):
 
 ## 3. První spuštění
 
-Aplikace má jedinou obrazovku. Nahoře je **stav sledování**; dokud něco chybí, je červený a nabízí
-tlačítko pro další krok. Projděte je postupně:
-
-1. **Povolit polohu** → „Při používání aplikace“ / „Přesná poloha“.
-2. **Povolit vždy** → v nastavení zvolte „**Povolit vždy**“ (bez toho se jízdy se zamčeným telefonem nezaznamenají).
-3. **Povolit oznámení** (Android 13+) – pro jízdy k potvrzení jedním klepnutím.
-4. **Vypnout optimalizaci baterie** → „Povolit“. Systém pak aplikaci neukončí.
-5. **Přesné budíky** (Android 12+) – aby report odešel přesně v 7:00.
-6. **Nastavit** e-mail (viz níže).
-
-Jakmile je stav zelený („Sledování aktivní“), není potřeba nic dalšího dělat. Aplikaci není nutné
-mít otevřenou; po restartu telefonu se sledování spustí samo (po prvním odemčení).
+Po otevření aplikace se zobrazí karta **„Dokončete nastavení“** se 4 kroky (poloha, poloha i v kapse,
+upozornění, běh na pozadí). Stačí mačkat modré tlačítko a v systémových oknech potvrdit
+(u polohy vybrat **„Povolit vždy“**). Po dokončení karta zmizí a nahoře svítí **„Vše funguje“**.
+Pak už zaměstnanec nemusí nic dělat – jen po jízdě odpovědět, jestli byla pracovní.
 
 **Telefony s agresivní úsporou energie** (Xiaomi/Redmi/POCO, Huawei/Honor, OnePlus, Oppo, Realme, Vivo,
-některé Samsungy) mohou aplikace na pozadí ukončovat i přes výjimku z optimalizace. Doporučení:
+některé Samsungy) mohou aplikace na pozadí ukončovat i přes povolení. Doporučení:
 
 - **Xiaomi (MIUI/HyperOS):** Nastavení → Aplikace → Pracovní km → *Automatické spuštění* zapnout; *Úspora baterie* → *Bez omezení*.
 - **Samsung:** Nastavení → Péče o baterii → Limity využití na pozadí → přidat do *Aplikace, které nikdy nebudou uspány*.
 - **Huawei/Honor:** Baterie → Spouštění aplikací → Pracovní km → *Spravovat ručně*, vše zapnout.
-- Podrobné návody pro další výrobce: <https://dontkillmyapp.com>
-
-I kdyby systém aplikaci ukončil, hodinová kontrola ji obnoví a doba výpadku se poctivě zaeviduje.
+- Návody pro další výrobce: <https://dontkillmyapp.com>
 
 ---
 
-## 4. Nastavení odesílání e-mailu
+## 4. Firemní přednastavení a odesílání přehledu
 
-Ikona ⚙ vpravo nahoře. Report odchází **přímo z telefonu přes váš e-mailový účet (SMTP)** – bez
-serveru třetí strany. Spojení je vždy šifrované a ověřuje se certifikát serveru. Heslo je v telefonu
-zašifrováno klíčem v systémovém úložišti klíčů Android.
+Zaměstnanec nic nenastavuje. Přednastaveno je:
 
-| Poskytovatel | Server | Port / zabezpečení | Poznámka |
-|---|---|---|---|
-| Seznam.cz, Email.cz | smtp.seznam.cz | 465 SSL/TLS | jméno = celá adresa |
-| Gmail | smtp.gmail.com | 465 SSL/TLS | nutné **heslo aplikace** (Účet Google → Zabezpečení → Dvoufázové ověření → Hesla aplikací) |
-| Microsoft 365 / Outlook | smtp.office365.com | 587 STARTTLS | správce musí pro schránku povolit „SMTP AUTH“ |
-| Centrum.cz, Atlas.cz | smtp.centrum.cz | 465 SSL/TLS | jméno = celá adresa |
-| Firemní server | dle IT | 465 nebo 587 | |
+- jméno zaměstnance **Jan Wáclav** (lze změnit v ⚙ Nastavení),
+- příjemce přehledu **info@vyskovepraceandel.cz**.
 
-Tlačítko **Zkušební e-mail** pošle zkušební zprávu na vaši adresu a hned ukáže, zda nastavení funguje.
-Volba „Posílat kopii reportu i mně“ (výchozí zapnuto) vám pošle skrytou kopii každého reportu jako doklad.
+Přehled odchází přímo z telefonu přes **firemní odesílací e-mailovou schránku** (SMTP). Její přístupové
+údaje se do aplikace vloží při sestavení z tajných hodnot repozitáře na GitHubu – nikdy nejsou v kódu
+a zaměstnanec je nevidí. V repozitáři → *Settings → Secrets and variables → Actions* přidejte:
 
-Tamtéž nastavíte jméno, SPZ a pravidlo **„Cesta domov ↔ pravidelné pracoviště je pracovní jízda“**
-(výchozí vypnuto – běžná cesta do zaměstnání je soukromá; zapněte, pokud ji zaměstnavatel proplácí).
+| Název | Hodnota (příklad) |
+|---|---|
+| `KM_SMTP_HOST` | smtp.seznam.cz (podle toho, kde máte firemní e-mail) |
+| `KM_SMTP_PORT` | 465 |
+| `KM_SMTP_SECURITY` | SSL (nebo STARTTLS pro port 587) |
+| `KM_SMTP_USER` | adresa odesílací schránky, např. info@vyskovepraceandel.cz |
+| `KM_SMTP_PASSWORD` | heslo k ní |
+| `KM_MAIL_FROM` | (nepovinné) adresa odesílatele, jinak se použije `KM_SMTP_USER` |
+
+Pak spusťte *Actions → Sestavení APK → Run workflow* a novou verzi nainstalujte. Dokud odesílací údaje
+nejsou doplněné, přehledy se v telefonu poctivě připravují a čekají – odejdou hned po instalaci verze s údaji.
+
+Doporučení: pro odesílání založte samostatnou schránku (např. kilometry@vyskovepraceandel.cz). Údaje jsou
+v aplikaci uložené a technicky zdatný člověk by je z instalačního souboru dokázal vyčíst.
 
 ---
 
@@ -269,14 +265,14 @@ Google proběhne v GitHub Actions (varianta A), kde se spouští i Android Lint.
 | # | Postup | Očekávaný výsledek |
 |---|---|---|
 | 1 | Nainstalovat, projít kroky na stavové kartě | Stav „Sledování aktivní“ (zelený), trvalé oznámení na liště |
-| 2 | Nastavení → Zkušební e-mail | E-mail dorazí do vaší schránky |
+| 2 | Otevřít ⚙ Nastavení | Předvyplněné jméno Jan Wáclav a informace, kam chodí přehled |
 | 3 | Zamknout telefon, jet autem ≥ 2 km, zaparkovat a 5 min počkat | Oznámení „Jízda X km – pracovní, nebo soukromá?“; km odpovídají tachometru (±2 %) |
 | 4 | V oznámení klepnout „Pracovní“ | Jízda zařazena, číslo pracovních km vzroste |
 | 5 | Projet stejnou trasu ještě 2× a potvrdit | 3. jízda (a další) se zařadí sama |
 | 6 | Během jízdy vypnout a zapnout polohu | V detailu jízdy / reportu je výpadek, úsek se nezapočte |
 | 7 | Restartovat telefon a odemknout | Sledování se samo obnoví, výpadek je zaevidován |
 | 8 | 1. den měsíce před 7:00 zapnout režim letadlo, kolem 7:30 ho vypnout | V aplikaci „Report … čeká na odeslání“; do minuty po obnovení připojení odejde |
-| 9 | Po 1. dni měsíce zkontrolovat schránku zaměstnavatele | Přesně jeden report za předchozí měsíc, bez soukromých jízd |
+| 9 | Po 1. dni měsíce zkontrolovat schránku info@vyskovepraceandel.cz | Přesně jeden report za předchozí měsíc, bez soukromých jízd |
 
 Neměňte kvůli testu datum v telefonu: report za měsíc se vytváří jen jednou, takže by se odeslal
 neúplný a skutečný report 1. dne by už neodešel.

@@ -142,7 +142,6 @@ class MainActivity : Activity() {
             content.addView(ui.title(if (m.pending.size == 1) "Byla to pracovní jízda?" else "Byly to pracovní jízdy?"))
             for (t in m.pending.take(20)) content.addView(pendingCard(t, m.places))
         }
-        if (m.setupDone && m.emailMissing) content.addView(emailCard())
         content.addView(ui.title("Jízdy v ${Words.monthLocative(m.summary.month)}"))
         content.addView(tripsCard(m))
         content.addView(reportCard(m))
@@ -231,20 +230,6 @@ class MainActivity : Activity() {
         card.addView(row)
         card.addView(ui.text(Requirement.GPS_OFF.text, 15f, p.text).apply { layoutParams = ui.lp(top = 6) })
         card.addView(ui.button(Requirement.GPS_OFF.action, Btn.DANGER) { fix(Requirement.GPS_OFF) }.apply { layoutParams = ui.lp(top = 14) })
-        return card
-    }
-
-    private fun emailCard(): View {
-        val p = ui.p
-        val card = ui.card(topDp = 14)
-        val row = ui.horizontal().apply { gravity = Gravity.TOP }
-        row.addView(ui.badge(R.drawable.ic_send, p.primary, p.primarySoft))
-        val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
-        col.addView(ui.text(Requirement.EMAIL.title, 17f, p.text, bold = true))
-        col.addView(ui.text(Requirement.EMAIL.text, 14.5f, p.muted).apply { layoutParams = ui.lp(top = 2) })
-        row.addView(ui.weight(col))
-        card.addView(row)
-        card.addView(ui.button(Requirement.EMAIL.action, Btn.TONAL) { SettingsSheet(this, ui) { load() }.show() }.apply { layoutParams = ui.lp(top = 14) })
         return card
     }
 
@@ -353,7 +338,7 @@ class MainActivity : Activity() {
             Requirement.NOTIFICATIONS -> if (Build.VERSION.SDK_INT >= 33) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
             Requirement.BATTERY -> open(Intent(SysSettings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
             Requirement.GPS_OFF -> open(Intent(SysSettings.ACTION_LOCATION_SOURCE_SETTINGS))
-            Requirement.EMAIL -> SettingsSheet(this, ui) { load() }.show()
+            Requirement.EMAIL -> {}
         }
     }
 

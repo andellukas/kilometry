@@ -13,6 +13,7 @@ ui_has() { dump | grep -q "$1"; }
 tapb() { set -- $(echo "$1" | grep -o 'bounds="[^"]*"' | head -1 | grep -o '[0-9]\+'); [ -n "$4" ] && adb shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); }
 tap_desc() { tapb "$(dump | grep "content-desc=\"$1\"" | head -1)"; }
 tap_text() { tapb "$(dump | grep "text=\"$1" | head -1)"; }
+tap_exact() { tapb "$(dump | grep "text=\"$1\"" | head -1)"; }
 grant() { for p in ACCESS_FINE_LOCATION ACCESS_COARSE_LOCATION ACCESS_BACKGROUND_LOCATION POST_NOTIFICATIONS; do adb shell pm grant $PKG android.permission.$p 2>/dev/null; done; adb shell dumpsys deviceidle whitelist +$PKG >/dev/null; }
 check() { adb logcat -d >> $LOG; adb logcat -c; adb shell pidof $PKG >/dev/null && echo "OK: proces běží ($1)" || echo "CHYBA: proces neběží ($1)"; }
 
@@ -40,7 +41,7 @@ tap_desc "Přejmenovat místo"; sleep 2; check "místo"; shot 6-misto
 adb shell input keyevent KEYCODE_BACK; sleep 1
 tap_desc "Nastavení"; sleep 2; check "nastavení"; shot 7-nastaveni
 adb shell input keyevent KEYCODE_BACK; sleep 1
-tap_text "Pracovní"; sleep 3; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
+tap_exact "Pracovní"; sleep 3; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
 adb shell cmd uimode night yes 2>/dev/null; sleep 3; adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "tmavý režim"; shot 9-tmavy
 adb shell cmd uimode night no 2>/dev/null
 echo "=== CHYBY APLIKACE ==="
