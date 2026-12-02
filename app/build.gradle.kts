@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -50,7 +52,7 @@ android {
                 keyAlias = secret("KM_KEY_ALIAS")
                 keyPassword = secret("KM_KEY_PASSWORD")
             } else if (repoKs.exists() && repoProps.exists()) {
-                val pr = java.util.Properties().apply { repoProps.inputStream().use { load(it) } }
+                val pr = Properties().apply { repoProps.inputStream().use { load(it) } }
                 storeFile = repoKs
                 storePassword = pr.getProperty("KM_KEYSTORE_PASSWORD")
                 keyAlias = pr.getProperty("KM_KEY_ALIAS")
