@@ -1,7 +1,7 @@
 .gradle/
 build/
 local.properties
-*.jks
 *.keystore
 .idea/
 *.iml
+!signing/release.jks

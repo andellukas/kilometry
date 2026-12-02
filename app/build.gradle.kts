@@ -38,12 +38,21 @@ android {
 
     signingConfigs {
         create("release") {
-            val ks = secret("KM_KEYSTORE")
+            // 1) klíč z tajných hodnot (KM_KEYSTORE…), jinak 2) firemní klíč v soukromém repozitáři (signing/)
+            val ks = secret("KM_KEYSTORE")?.takeIf { it.isNotBlank() }
+            val repoKs = rootProject.file("signing/release.jks")
+            val repoProps = rootProject.file("signing/signing.properties")
             if (ks != null && file(ks).exists()) {
                 storeFile = file(ks)
                 storePassword = secret("KM_KEYSTORE_PASSWORD")
                 keyAlias = secret("KM_KEY_ALIAS")
                 keyPassword = secret("KM_KEY_PASSWORD")
+            } else if (repoKs.exists() && repoProps.exists()) {
+                val pr = java.util.Properties().apply { repoProps.inputStream().use { load(it) } }
+                storeFile = repoKs
+                storePassword = pr.getProperty("KM_KEYSTORE_PASSWORD")
+                keyAlias = pr.getProperty("KM_KEY_ALIAS")
+                keyPassword = pr.getProperty("KM_KEY_PASSWORD")
             }
         }
     }
