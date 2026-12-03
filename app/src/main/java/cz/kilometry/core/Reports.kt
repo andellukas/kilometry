@@ -43,7 +43,14 @@ object ReportSchedule {
 }
 
 /** Vytváření měsíčních reportů do odchozí fronty (outboxu). */
-class ReportQueue(private val store: Store, private val zone: () -> ZoneId = { ZoneId.systemDefault() }) {
+class ReportQueue(
+    private val store: Store,
+    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    /** Adresa účetní, která dostává krátký e-mail se součtem (prázdné = neposílat). */
+    private val accountant: () -> String = { "" },
+    /** Podpis pod e-mailem pro účetní. */
+    private val signature: () -> String = { "" },
+) {
 
     /**
      * Zařadí do fronty reporty za všechny splatné měsíce, které ještě nebyly vytvořeny.
@@ -69,7 +76,17 @@ class ReportQueue(private val store: Store, private val zone: () -> ZoneId = { Z
                 subject = content.subject, text = content.text, html = content.html, csv = content.csv,
                 messageId = "", createdAt = now, nextAttemptAt = now,
             )
-            if (store.insertReport(rec)) created += key
+            store.tx {
+                if (store.insertReport(rec)) {
+                    created += key
+                    // e-mail pro účetní vzniká jen spolu s firemním přehledem – nikdy dodatečně za staré měsíce
+                    if (accountant().contains('@')) {
+                        val a = AccountantMail.build(m, z, store.get(Keys.EMPLOYEE).orEmpty(), signature(), store.tripsStartingBetween(from, to))
+                        val aKey = AccountantMail.key(m)
+                        if (store.insertReport(rec.copy(month = aKey, subject = a.subject, text = a.text, html = a.html, csv = ""))) created += aKey
+                    }
+                }
+            }
         }
         return created
     }
@@ -111,6 +128,8 @@ class ReportDelivery(
     private val config: () -> SmtpConfig?,
     private val clock: () -> Long = System::currentTimeMillis,
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    /** Adresa účetní pro e-maily s klíčem „…-ucetni“. */
+    private val accountant: () -> String = { "" },
 ) {
     data class Result(val sent: List<String>, val failed: Map<String, String>, val pending: Int)
 
@@ -144,6 +163,12 @@ class ReportDelivery(
                 failed[r.month] = "Odesílání e-mailu není nastaveno"
                 continue
             }
+            val rcfg = if (AccountantMail.isAccountant(r.month)) cfg.copy(to = listOf(accountant()), bccSelf = false) else cfg
+            if (!rcfg.isComplete()) {
+                store.updateReport(r.copy(lastError = "Adresa účetní není nastavena", lastErrorPermanent = true, nextAttemptAt = now + 60 * 60_000L))
+                failed[r.month] = "Adresa účetní není nastavena"
+                continue
+            }
             val messageId = r.messageId.ifEmpty {
                 val id = store.get(Keys.INSTALL_ID) ?: "x"
                 "km-${r.month}-$id@" + cfg.from.substringAfter('@', "localhost")
@@ -151,7 +176,7 @@ class ReportDelivery(
             val claimed = r.copy(status = ReportStatus.SENDING, claimedAt = now, messageId = messageId)
             store.updateReport(claimed)
             try {
-                sender.send(cfg, message(claimed))
+                sender.send(rcfg, message(claimed))
                 store.updateReport(claimed.copy(status = ReportStatus.SENT, sentAt = clock(), lastError = null, lastErrorPermanent = false))
                 sent += r.month
             } catch (e: Exception) {
@@ -175,7 +200,8 @@ class ReportDelivery(
         subject = r.subject,
         text = r.text,
         html = r.html,
-        attachments = listOf(Attachment("pracovni-km-${r.month}.csv", "text/csv; charset=UTF-8", r.csv.toByteArray(StandardCharsets.UTF_8))),
+        attachments = if (r.csv.isEmpty()) emptyList()
+        else listOf(Attachment("pracovni-km-${r.month}.csv", "text/csv; charset=UTF-8", r.csv.toByteArray(StandardCharsets.UTF_8))),
         messageId = r.messageId,
         date = Instant.ofEpochMilli(clock()).atZone(zone()),
     )

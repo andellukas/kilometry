@@ -205,4 +205,58 @@ class DeliveryTest {
         assertEquals("pracovni-km-2026-11.csv", m.attachments.single().fileName)
         assertEquals("Pracovní kilometry – listopad 2026 – Jan Novák", m.subject)
     }
+
+    // ---------------------------------------------------------------- e-mail pro účetní
+
+    private val ucetni = "Pavel Jarolímek <jarolimek.pavel@hans.cz>"
+
+    @Test
+    fun accountant_getsShortMailOncePerMonth_onlyWorkKmPerDay() {
+        val s = storeWithData("2026-11")
+        s.insertTrip(Trip(0, at(2026, 11, 3, 16, 0), at(2026, 11, 3, 17, 0), 49.0, 16.0, 49.1, 16.1, distanceM = 5_250.0, tripClass = TripClass.WORK))
+        s.insertTrip(Trip(0, at(2026, 11, 7, 10, 0), at(2026, 11, 7, 11, 0), 49.0, 16.0, 49.1, 16.1, distanceM = 99_000.0, tripClass = TripClass.PRIVATE))
+        s.insertTrip(Trip(0, at(2026, 11, 9, 6, 0), at(2026, 11, 9, 8, 0), 49.0, 16.0, 49.1, 16.1, distanceM = 120_040.0, tripClass = TripClass.WORK))
+        val q = ReportQueue(s, { PRAGUE }, { ucetni }, { "Lukáš Anděl" })
+        assertEquals(listOf("2026-11", "2026-11-ucetni"), q.prepareDue(at(2026, 12, 1, 7, 0)))
+        assertTrue(q.prepareDue(at(2026, 12, 1, 8, 0)).isEmpty())
+
+        val sent = ArrayList<Pair<SmtpConfig, MailMessage>>()
+        val d = ReportDelivery(s, { c, m -> sent += c to m }, { cfg }, { at(2026, 12, 1, 7, 0) }, { PRAGUE }, { ucetni })
+        d.deliverDue()
+        d.deliverDue(force = true)
+        assertEquals(2, sent.size)
+        val (c, m) = sent.single { it.second.subject.startsWith("km ") }
+        assertEquals(listOf(ucetni), c.to)
+        assertEquals("km listopad 2026 – Jan Novák", m.subject)
+        assertTrue(m.attachments.isEmpty())
+        assertTrue(m.text, m.text.startsWith("Dobrý den,\r\n\r\nposílám kilometry za měsíc listopad 2026.\r\n\r\nJan Novák: celkem 135,3 km"))
+        assertTrue(m.text.contains("út 3. 11.  15,3 km\r\npo 9. 11.  120,0 km"))
+        assertFalse("soukromá jízda se nepočítá", m.text.contains("so 7. 11."))
+        assertTrue(m.text.endsWith("S pozdravem\r\nLukáš Anděl\r\n(automaticky odesláno AI asistentem)\r\n"))
+        assertTrue(m.html!!.contains("135,3 km"))
+        // firemní přehled jde dál jen na firemní adresu
+        assertEquals(listOf("mzdy@firma.cz"), sent.single { !it.second.subject.startsWith("km ") }.first.to)
+        assertEquals("km-2026-11-ucetni-abc123@example.cz", m.messageId)
+    }
+
+    @Test
+    fun accountant_notCreatedForOldMonthsOrWhenDisabled() {
+        val s = storeWithData("2026-10")
+        ReportQueue(s, { PRAGUE }).prepareDue(at(2026, 12, 1, 7, 0))
+        assertEquals(listOf("2026-10", "2026-11"), s.reports().map { it.month }.sorted())
+        // účetní doplněna později: za už vytvořené měsíce se zpětně nic neposílá
+        ReportQueue(s, { PRAGUE }, { ucetni }, { "L" }).prepareDue(at(2026, 12, 2, 7, 0))
+        assertEquals(2, s.reports().size)
+    }
+
+    @Test
+    fun smtp_displayNamesAreEncoded() {
+        val c = cfg.copy(to = listOf(ucetni), fromName = "Výškové práce Anděl")
+        val mime = Mime.build(c, MailMessage("km listopad", "x", null, emptyList(), "id@x", java.time.ZonedDateTime.of(2026, 12, 1, 7, 0, 0, 0, PRAGUE)))
+        assertTrue(mime, mime.contains("To: =?UTF-8?B?"))
+        assertTrue(mime.contains("<jarolimek.pavel@hans.cz>\r\n"))
+        assertTrue(mime.contains("From: =?UTF-8?B?"))
+        assertTrue(c.isComplete())
+        assertEquals("jarolimek.pavel@hans.cz", SmtpConfig.address(ucetni))
+    }
 }

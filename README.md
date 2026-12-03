@@ -37,6 +37,7 @@ Běží na pozadí i při zamčeném telefonu, bez internetu, bez serveru a bez 
 | Soukromí | Soukromé jízdy zaměstnavatel nedostane vůbec – ani trasu, ani počet, ani kilometry. |
 | Výpadky měření | Nic se nedopočítává. Každý výpadek se eviduje a je vidět v aplikaci i v reportu. |
 | Report 1. den v 7:00 | Automaticky na vyskovepraceandel@gmail.com, fronta s opakováním, ochrana proti duplicitám. |
+| E-mail pro účetní | Zároveň krátký e-mail panu Jarolímkovi (jarolimek.pavel@hans.cz): součet a km po dnech, podpis Lukáš Anděl. |
 
 Aplikace nemá **žádné běhové závislosti** (žádné AndroidX, Google Play Services ani knihovny třetích stran),
 nepotřebuje žádný server a nemá provozní náklady.
@@ -113,7 +114,13 @@ některé Samsungy) mohou aplikace na pozadí ukončovat i přes povolení. Dopo
 Zaměstnanec nic nenastavuje. Přednastaveno je:
 
 - jméno zaměstnance **Jan Wáclav** (lze změnit v ⚙ Nastavení),
-- příjemce přehledu **vyskovepraceandel@gmail.com**.
+- příjemce přehledu **vyskovepraceandel@gmail.com**,
+- účetní **Pavel Jarolímek <jarolimek.pavel@hans.cz>** (`KM_MAIL_ACCOUNTANT`, prázdná hodnota = neposílat) – dostává
+  krátký e-mail „km <měsíc> <rok>“: „Dobrý den, posílám kilometry za měsíc …“, celkem km, přehled po dnech
+  a podpis „S pozdravem Lukáš Anděl (automaticky odesláno AI asistentem)“ (`KM_SIGNATURE`).
+  Odesílá se z vyskovepraceandel@gmail.com jménem „Výškové práce Anděl“ (`KM_MAIL_FROM_NAME`), takže je vidět
+  v Gmailu ve složce Odeslané. Má vlastní záznam ve frontě (klíč `YYYY-MM-ucetni`), takže se také opakuje
+  při výpadku internetu a nikdy neodejde dvakrát. Za měsíce před doplněním adresy se zpětně neposílá.
 
 Přehled odchází přímo z telefonu přes **firemní odesílací e-mailovou schránku** (SMTP). Její přístupové
 údaje se do aplikace vloží při sestavení z tajných hodnot repozitáře na GitHubu – nikdy nejsou v kódu

@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import cz.kilometry.core.AccountantMail
 import cz.kilometry.core.Format
 import cz.kilometry.core.ReportDelivery
 import cz.kilometry.core.ReportQueue
@@ -38,8 +39,11 @@ object Reporting {
                 val app = App.get(ctx)
                 val store = app.store
                 val now = System.currentTimeMillis()
-                ReportQueue(store).prepareDue(now)
-                val delivery = ReportDelivery(store, { cfg, msg -> client().send(cfg, msg) }, { Settings.smtpConfig(store) })
+                ReportQueue(store, accountant = { Settings.ACCOUNTANT }, signature = { Settings.SIGNATURE }).prepareDue(now)
+                val delivery = ReportDelivery(
+                    store, { cfg, msg -> client().send(cfg, msg) }, { Settings.smtpConfig(store) },
+                    accountant = { Settings.ACCOUNTANT },
+                )
                 val res = delivery.deliverDue(retryTransientNow, force)
                 if (res.sent.isNotEmpty() || res.pending == 0) Notifications.cancel(ctx, Notifications.ID_ALERT_REPORT)
                 // Upozornit jen na chybu, kterou nevyřeší samo opakování (např. změněné heslo firemního e-mailu).
@@ -48,7 +52,7 @@ object Reporting {
                     it.status != ReportStatus.SENT && it.lastErrorPermanent && it.lastError?.contains("není nastaveno") != true
                 }
                 if (stuck.isNotEmpty() && res.failed.isNotEmpty()) {
-                    val m = YearMonth.parse(stuck.first().month)
+                    val m = AccountantMail.monthOf(stuck.first().month)
                     Notifications.alert(
                         ctx, Notifications.ID_ALERT_REPORT,
                         "Přehled za ${Format.MONTHS[m.monthValue - 1]} se nepodařilo odeslat",

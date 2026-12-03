@@ -28,7 +28,15 @@ data class SmtpConfig(
     val to: List<String>,
     /** Skrytá kopie odesílateli – zaměstnanec má doklad o odeslání. */
     val bccSelf: Boolean = true,
+    /** Zobrazované jméno odesílatele (např. název firmy). */
+    val fromName: String = "",
 ) {
+    companion object {
+        /** „Jméno Příjmení <adresa@x.cz>“ → „adresa@x.cz“; samotná adresa zůstane beze změny. */
+        fun address(s: String): String = if (s.contains('<')) s.substringAfter('<').substringBefore('>').trim() else s.trim()
+        fun displayName(s: String): String = if (s.contains('<')) s.substringBefore('<').trim().trim('"') else ""
+    }
+
     fun isComplete(): Boolean = host.isNotBlank() && port in 1..65535 && from.contains('@') &&
         to.isNotEmpty() && to.all { it.contains('@') } && username.isNotBlank() && password.isNotEmpty()
 }
@@ -87,8 +95,9 @@ object Mime {
         val mixed = "=_mix_$seed"
         val alt = "=_alt_$seed"
         val sb = StringBuilder()
-        sb.append("From: ").append(cfg.from).append(CRLF)
-        sb.append("To: ").append(cfg.to.joinToString(", ")).append(CRLF)
+        fun mailbox(name: String, addr: String) = if (name.isBlank()) addr else "${encodeHeader(name)} <$addr>"
+        sb.append("From: ").append(mailbox(cfg.fromName, cfg.from)).append(CRLF)
+        sb.append("To: ").append(cfg.to.joinToString(", ") { mailbox(SmtpConfig.displayName(it), SmtpConfig.address(it)) }).append(CRLF)
         sb.append("Subject: ").append(encodeHeader(msg.subject)).append(CRLF)
         sb.append("Date: ").append(DateTimeFormatter.RFC_1123_DATE_TIME.withLocale(Locale.US).format(msg.date)).append(CRLF)
         sb.append("Message-ID: <").append(msg.messageId).append(">").append(CRLF)
@@ -180,7 +189,7 @@ class SmtpClient(
                 throw SmtpException("Přihlášení k e-mailovému serveru odmítnuto (${r.code}). Zkontrolujte jméno a heslo.", permanent = r.code in 500..599)
             }
             expect(io.cmd("MAIL FROM:<${cfg.from}>"), 250, "MAIL FROM")
-            val rcpts = (cfg.to + if (cfg.bccSelf) listOf(cfg.from) else emptyList()).distinctBy { it.lowercase(Locale.ROOT) }
+            val rcpts = (cfg.to.map { SmtpConfig.address(it) } + if (cfg.bccSelf) listOf(cfg.from) else emptyList()).distinctBy { it.lowercase(Locale.ROOT) }
             for (rc in rcpts) {
                 val rr = io.cmd("RCPT TO:<$rc>")
                 if (rr.code != 250 && rr.code != 251) {

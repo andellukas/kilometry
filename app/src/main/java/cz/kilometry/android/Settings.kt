@@ -12,6 +12,9 @@ import cz.kilometry.core.Store
 object Settings {
     val EMPLOYER_EMAIL: String = BuildConfig.KM_MAIL_TO
     val DEFAULT_EMPLOYEE: String = BuildConfig.KM_EMPLOYEE
+    /** Účetní, které chodí krátký e-mail se součtem km (z firemního e-mailu, jménem firmy). */
+    val ACCOUNTANT: String = BuildConfig.KM_MAIL_ACCOUNTANT
+    val SIGNATURE: String = BuildConfig.KM_SIGNATURE
 
     /** Odesílací účet z firemního přednastavení, nebo null, pokud zatím není dodán. */
     @Suppress("UNUSED_PARAMETER")
@@ -26,6 +29,7 @@ object Settings {
             from = BuildConfig.KM_MAIL_FROM.ifBlank { BuildConfig.KM_SMTP_USER },
             to = EMPLOYER_EMAIL.split(',', ';').map { it.trim() }.filter { it.isNotEmpty() },
             bccSelf = false,
+            fromName = BuildConfig.KM_MAIL_FROM_NAME,
         )
         return if (cfg.isComplete()) cfg else null
     }

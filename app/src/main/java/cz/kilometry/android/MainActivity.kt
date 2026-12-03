@@ -17,6 +17,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import cz.kilometry.R
 import cz.kilometry.core.Engine
+import cz.kilometry.core.AccountantMail
 import cz.kilometry.core.Format
 import cz.kilometry.core.MonthSummary
 import cz.kilometry.core.Place
@@ -345,14 +346,14 @@ class MainActivity : Activity() {
         row.addView(ui.badge(R.drawable.ic_send, p.primary, p.primarySoft))
         val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
         col.addView(ui.text("Přehled pro zaměstnavatele", 17f, p.text, bold = true))
-        val waiting = m.reports.filter { it.status != ReportStatus.SENT }
-        val lastSent = m.reports.filter { it.status == ReportStatus.SENT }.maxByOrNull { it.month }
+        val waiting = m.reports.filter { it.status != ReportStatus.SENT }.distinctBy { it.month.take(7) }
+        val lastSent = m.reports.filter { it.status == ReportStatus.SENT && !AccountantMail.isAccountant(it.month) }.maxByOrNull { it.month }
         for (r in waiting) {
-            col.addView(ui.text("Přehled za ${Words.monthAccusative(YearMonth.parse(r.month))} zatím neodešel. ${Settings.plainError(r.lastError)}", 14.5f, p.warn).apply { layoutParams = ui.lp(top = 4) })
+            col.addView(ui.text("Přehled za ${Words.monthAccusative(AccountantMail.monthOf(r.month))} zatím neodešel. ${Settings.plainError(r.lastError)}", 14.5f, p.warn).apply { layoutParams = ui.lp(top = 4) })
         }
         if (lastSent != null) {
             val t = Format.zdt(lastSent.sentAt, z)
-            col.addView(ui.text("Přehled za ${Words.monthAccusative(YearMonth.parse(lastSent.month))} odešel ${t.dayOfMonth}. ${t.monthValue}. v ${Format.time(lastSent.sentAt, z)}.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 4) })
+            col.addView(ui.text("Přehled za ${Words.monthAccusative(AccountantMail.monthOf(lastSent.month))} odešel ${t.dayOfMonth}. ${t.monthValue}. v ${Format.time(lastSent.sentAt, z)}.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 4) })
         }
         val next = Format.zdt(m.nextReport, z)
         col.addView(ui.text("Další odejde sám ${next.dayOfMonth}. ${Words.monthGenitive(next.monthValue)} v 7 ráno.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 4) })
