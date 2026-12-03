@@ -167,17 +167,20 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         val vehicle = ui.input(v[Keys.VEHICLE], "např. 1AB 2345", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         b.addView(vehicle)
 
-        b.addView(ui.label("Domov"))
-        b.addView(ui.helper("Jen když se přestěhujete."))
-        lateinit var homeBtn: android.widget.TextView
-        homeBtn = ui.button("Jsem teď doma – uložit domov", Btn.TONAL) {
-            homeBtn.text = "Zjišťuji polohu…"
-            HomeLocator.locate(a) { loc ->
-                if (loc != null) { App.get(a).setHome(loc.latitude, loc.longitude); homeBtn.text = "Domov uložen" }
-                else homeBtn.text = "Nepodařilo se – zkuste to venku"
-            }
-        }.apply { layoutParams = ui.lp(top = 10) }
-        b.addView(homeBtn)
+        // domov je u firemní verze přednastavený – tlačítko by šlo omylem zmáčknout na stavbě
+        if (Settings.PRESET_HOME == null) {
+            b.addView(ui.label("Domov"))
+            b.addView(ui.helper("Jen když se přestěhujete."))
+            lateinit var homeBtn: android.widget.TextView
+            homeBtn = ui.button("Jsem teď doma – uložit domov", Btn.TONAL) {
+                homeBtn.text = "Zjišťuji polohu…"
+                HomeLocator.locate(a) { loc ->
+                    if (loc != null) { App.get(a).setHome(loc.latitude, loc.longitude); homeBtn.text = "Domov uložen" }
+                    else homeBtn.text = "Nepodařilo se – zkuste to venku"
+                }
+            }.apply { layoutParams = ui.lp(top = 10) }
+            b.addView(homeBtn)
+        }
 
         // jen informace – zaměstnanec nic nenastavuje
         val info = ui.card(p.primarySoft, padDp = 16, topDp = 24)

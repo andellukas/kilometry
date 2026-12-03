@@ -17,8 +17,8 @@ android {
         applicationId = "cz.kilometry"
         minSdk = 26          // Android 8.0
         targetSdk = 35       // Android 15
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
 
         // Firemní přednastavení – zaměstnanec nic nenastavuje.
         // Přístup k odesílacímu e-mailu se doplní jako tajné hodnoty v GitHubu (KM_SMTP_*), nikdy ne do kódu.
@@ -38,6 +38,8 @@ android {
         cfg("KM_SIGNATURE", "Lukáš Anděl")
         // ostrý provoz od ledna 2027 (prosinec 2026 je zkušební) – první e-mail účetní 1. 2. 2027
         cfg("KM_ACCOUNTANT_FROM", "2027-01")
+        // přednastavený domov zaměstnance „šířka,délka“ – jen z tajné hodnoty KM_HOME (osobní údaj nepatří do kódu)
+        cfg("KM_HOME", "")
     }
 
     buildFeatures {
