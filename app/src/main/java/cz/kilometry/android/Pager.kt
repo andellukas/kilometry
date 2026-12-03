@@ -123,9 +123,12 @@ class Pager(c: Context) : ViewGroup(c) {
                     vt?.computeCurrentVelocity(1000)
                     val v = vt?.xVelocity ?: 0f
                     val pos = scrollX.toFloat() / width.coerceAtLeast(1)
+                    // stačí krátké švihnutí NEBO posunutí o pětinu šířky – jako u běžných aplikací
+                    val moved = ev.x - downX
+                    val nudge = width * 0.2f
                     val target = when {
-                        v < -flingVelocity -> kotlin.math.floor(pos).toInt() + 1
-                        v > flingVelocity -> kotlin.math.ceil(pos).toInt() - 1
+                        v < -flingVelocity || moved < -nudge -> current + 1
+                        v > flingVelocity || moved > nudge -> current - 1
                         else -> pos.roundToInt()
                     }
                     dragging = false
