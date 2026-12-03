@@ -256,10 +256,12 @@ class MainActivity : Activity() {
 
     private fun homePage(m: Model): View {
         val (root, col) = page()
-        val compact = pageHeightDp() < 600
+        // malý displej: menší úvodní karta a odkaz na odesílání jen když není nic jiného na práci
+        val compact = pageHeightDp() < 640
         col.addView(header(Words.today(LocalDate.now()), "Pracovní km",
             ui.iconButton(R.drawable.ic_settings, "Nastavení", ui.p.muted) { SettingsSheet(this, ui) { load() }.show() }))
         col.addView(hero(m, compact))
+        val calm = m.setupDone && m.gpsOn && !m.driving && m.pending.isEmpty() && m.homeSet
         col.addView(
             when {
                 !m.setupDone -> setupCard(m)
@@ -267,11 +269,11 @@ class MainActivity : Activity() {
                 m.driving -> liveCard(m)
                 m.pending.isNotEmpty() -> pendingCard(m)
                 !m.homeSet -> homeCard()
-                else -> doneCard(m)
+                else -> doneCard(m, showLast = !compact)
             }
         )
         col.addView(flex())
-        col.addView(reportRow(m))
+        if (!compact || calm) col.addView(reportRow(m))
         return root
     }
 
@@ -319,6 +321,7 @@ class MainActivity : Activity() {
         num.addView(ui.text(" km", if (compact) 19f else 22f, p.heroMuted, bold = true, lines = 1).apply { setPadding(0, 0, 0, ui.dp(if (compact) 4 else 7)) })
         card.addView(num)
         card.addView(ui.one("pracovních kilometrů tento měsíc", 14.5f, p.heroMuted).apply { layoutParams = ui.lp(top = 4) })
+        if (compact) return frame
         card.addView(View(this).apply { setBackgroundColor(p.heroLine); layoutParams = ui.lp(h = 1, top = if (compact) 12 else 18, bottom = if (compact) 10 else 14) })
 
         val stats = ui.horizontal()
@@ -425,8 +428,8 @@ class MainActivity : Activity() {
         ui.pressable(trip, 16, p.field) { TripSheet(this, ui, t, m.places) { load() }.show() }
         trip.addView(ui.badge(R.drawable.ic_car, p.warnStrong, p.warnSoft, 40))
         val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(10), 0) }
-        col.addView(ui.one(route(t, m.places), 15.5f, p.text, bold = true))
-        col.addView(ui.one(Words.whenShort(t), 13f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        col.addView(ui.text(route(t, m.places), 15.5f, p.text, bold = true, lines = 1))
+        col.addView(ui.text(Words.whenShort(t), 13f, p.muted, lines = 1).apply { layoutParams = ui.lp(top = 2) })
         trip.addView(ui.weight(col))
         trip.addView(ui.one("${Format.km(t.distanceM)} km", 17f, p.text, bold = true))
         card.addView(trip)
@@ -474,7 +477,7 @@ class MainActivity : Activity() {
     }
 
     /** Vše vyřízeno – klidná zelená karta a poslední jízda. */
-    private fun doneCard(m: Model): View {
+    private fun doneCard(m: Model, showLast: Boolean = true): View {
         val p = ui.p
         val card = actionCard()
         val row = ui.horizontal()
@@ -485,7 +488,7 @@ class MainActivity : Activity() {
         row.addView(ui.weight(col))
         card.addView(row)
         val lastTrip = m.summary.trips.firstOrNull()
-        if (lastTrip != null) {
+        if (lastTrip != null && showLast) {
             card.addView(View(this).apply { setBackgroundColor(p.outline); layoutParams = ui.lp(h = 1, top = 16, bottom = 4) })
             card.addView(ui.caption("Poslední jízda", p.faint).apply { layoutParams = ui.lp(top = 8); setPadding(ui.dp(2), 0, 0, 0) })
             card.addView(tripRow(lastTrip, m.places, inset = false))
@@ -623,9 +626,9 @@ class MainActivity : Activity() {
         }
         row.addView(ui.badge(icon, fg, bg, 40))
         val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
-        col.addView(ui.one(route(t, places), 15f, p.text, bold = true))
+        col.addView(ui.text(route(t, places), 15f, p.text, bold = true, lines = 1))
         val sub = "${Format.time(t.startTime, z)} – ${Format.time(t.endTime, z)} · $word" + if (t.gapCount > 0) " · slabé GPS" else ""
-        col.addView(ui.one(sub, 13f, if (t.tripClass == TripClass.UNCLASSIFIED) p.warn else p.muted).apply { layoutParams = ui.lp(top = 1) })
+        col.addView(ui.text(sub, 13f, if (t.tripClass == TripClass.UNCLASSIFIED) p.warn else p.muted).apply { layoutParams = ui.lp(top = 1) })
         row.addView(ui.weight(col))
         row.addView(ui.one("${Format.km(t.distanceM)} km", 15.5f, if (t.tripClass == TripClass.PRIVATE) p.muted else p.text, bold = true))
         return row

@@ -38,9 +38,10 @@ adb shell am start -W -n $ACT; sleep 8; check "ukázková data"
 shot 2-prehled
 ui_has "Byla to pracovní jízda" && echo "OK: na Přehledu je jízda k potvrzení"
 swipe_left; check "plocha Jízdy"; shot 3-jizdy
-adb logcat -d -s Pager:D | tail -20
 ui_has "Jízdy v " && echo "OK: přejetí prstem na Jízdy" || echo "CHYBA: přejetí prstem na Jízdy nefunguje"
-swipe_left; check "plocha Odesílání"; shot 4-odesilani
+swipe_left; ui_has "2 / " && echo "OK: další plocha jízd" || echo "CHYBA: druhá plocha jízd"
+tap_exact "Odesílání"; sleep 2; check "plocha Odesílání"; shot 4-odesilani
+swipe_right; ui_has "Jízdy v " && echo "OK: přejetí prstem zpět" || echo "CHYBA: přejetí zpět"
 ui_has "Další přehled odejde" && echo "OK: přejetí prstem na Odesílání" || echo "CHYBA: plocha Odesílání"
 tap_exact "Jízdy"; sleep 2; ui_has "Jízdy v " && echo "OK: spodní lišta – Jízdy"
 tap_text "Stavba Slavkov → "; sleep 2; check "detail jízdy"; shot 5-detail-jizdy
@@ -58,6 +59,8 @@ adb shell cmd uimode night no 2>/dev/null
 # malý telefon (360 × 640 dp) – vše se musí vejít bez posouvání
 adb shell wm size 720x1280; adb shell wm density 320; sleep 3
 adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "malý displej"; shot 10-maly-prehled
+adb shell am broadcast -n $PKG/cz.kilometry.android.DemoReceiver >/dev/null; sleep 3; shot 10b-maly-potvrzeni
+ui_has "Soukromá" && echo "OK: malý displej – tlačítka odpovědi viditelná" || echo "CHYBA: malý displej – tlačítka se nevešla"
 swipe_left; shot 11-maly-jizdy
 swipe_left; shot 12-maly-odesilani
 adb shell wm size reset; adb shell wm density reset

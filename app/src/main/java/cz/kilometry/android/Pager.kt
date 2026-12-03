@@ -26,7 +26,7 @@ class Pager(c: Context) : ViewGroup(c) {
         private set
 
     /** Pravda, dokud uživatel táhne prstem nebo plochy ještě dojíždějí. */
-    val isBusy get() = dragging || !scroller.isFinished
+    val isBusy get() = touching || dragging || !scroller.isFinished
 
     private val scroller = OverScroller(c, DecelerateInterpolator(2.2f))
     private val slop = ViewConfiguration.get(c).scaledTouchSlop
@@ -36,6 +36,7 @@ class Pager(c: Context) : ViewGroup(c) {
     private var downY = 0f
     private var lastX = 0f
     private var dragging = false
+    private var touching = false
     private var settling = false
 
     init {
@@ -73,10 +74,20 @@ class Pager(c: Context) : ViewGroup(c) {
         if (!isBusy) scrollTo(current * w, 0)
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        // dokud je prst na displeji, obsah ploch se nepřekresluje (jinak by se tah přerušil)
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> touching = true
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> touching = false
+        }
+        val r = super.dispatchTouchEvent(ev)
+        if (!isBusy && (ev.actionMasked == MotionEvent.ACTION_UP || ev.actionMasked == MotionEvent.ACTION_CANCEL)) onSettled()
+        return r
+    }
+
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                android.util.Log.d("Pager", "dotyk")
                 downX = ev.x; downY = ev.y; lastX = ev.x
                 track(ev, reset = true)
                 if (!scroller.isFinished) { scroller.forceFinished(true); settling = false; dragging = true }
@@ -118,9 +129,7 @@ class Pager(c: Context) : ViewGroup(c) {
                         else -> pos.roundToInt()
                     }
                     dragging = false
-                    android.util.Log.d("Pager", "pustil: pos=$pos v=$v cil=$target")
                     setPage(target)
-                    if (scroller.isFinished) onSettled()
                 }
                 recycle()
             }
@@ -129,7 +138,6 @@ class Pager(c: Context) : ViewGroup(c) {
     }
 
     private fun startDrag(ev: MotionEvent) {
-        android.util.Log.d("Pager", "tah začal")
         dragging = true
         lastX = ev.x
         parent?.requestDisallowInterceptTouchEvent(true)
