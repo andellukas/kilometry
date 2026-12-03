@@ -39,7 +39,7 @@ object Reporting {
                 val app = App.get(ctx)
                 val store = app.store
                 val now = System.currentTimeMillis()
-                ReportQueue(store, accountant = { Settings.ACCOUNTANT }, signature = { Settings.SIGNATURE }).prepareDue(now)
+                ReportQueue(store, accountant = { Settings.ACCOUNTANT }, signature = { Settings.SIGNATURE }, accountantFrom = { Settings.ACCOUNTANT_FROM }).prepareDue(now)
                 val delivery = ReportDelivery(
                     store, { cfg, msg -> client().send(cfg, msg) }, { Settings.smtpConfig(store) },
                     accountant = { Settings.ACCOUNTANT },

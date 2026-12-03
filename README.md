@@ -120,7 +120,7 @@ Zaměstnanec nic nenastavuje. Přednastaveno je:
   a podpis „S pozdravem Lukáš Anděl (automaticky odesláno AI asistentem)“ (`KM_SIGNATURE`).
   Odesílá se z vyskovepraceandel@gmail.com jménem „Výškové práce Anděl“ (`KM_MAIL_FROM_NAME`), takže je vidět
   v Gmailu ve složce Odeslané. Má vlastní záznam ve frontě (klíč `YYYY-MM-ucetni`), takže se také opakuje
-  při výpadku internetu a nikdy neodejde dvakrát. Za měsíce před doplněním adresy se zpětně neposílá.
+  při výpadku internetu a nikdy neodejde dvakrát. Za měsíce před doplněním adresy se zpětně neposílá. Ostrý provoz od `KM_ACCOUNTANT_FROM` = 2027-01: prosinec 2026 je zkušební (přehled jen firmě), první e-mail účetní odejde 1. 2. 2027 za leden.
 
 Přehled odchází přímo z telefonu přes **firemní odesílací e-mailovou schránku** (SMTP). Její přístupové
 údaje se do aplikace vloží při sestavení z tajných hodnot repozitáře na GitHubu – nikdy nejsou v kódu

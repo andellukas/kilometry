@@ -50,6 +50,8 @@ class ReportQueue(
     private val accountant: () -> String = { "" },
     /** Podpis pod e-mailem pro účetní. */
     private val signature: () -> String = { "" },
+    /** První měsíc ostrého provozu – za dřívější (zkušební) měsíce účetní nic nedostane. */
+    private val accountantFrom: () -> YearMonth? = { null },
 ) {
 
     /**
@@ -80,7 +82,8 @@ class ReportQueue(
                 if (store.insertReport(rec)) {
                     created += key
                     // e-mail pro účetní vzniká jen spolu s firemním přehledem – nikdy dodatečně za staré měsíce
-                    if (accountant().contains('@')) {
+                    val since = accountantFrom()
+                    if (accountant().contains('@') && (since == null || !m.isBefore(since))) {
                         val a = AccountantMail.build(m, z, store.get(Keys.EMPLOYEE).orEmpty(), signature(), store.tripsStartingBetween(from, to))
                         val aKey = AccountantMail.key(m)
                         if (store.insertReport(rec.copy(month = aKey, subject = a.subject, text = a.text, html = a.html, csv = ""))) created += aKey

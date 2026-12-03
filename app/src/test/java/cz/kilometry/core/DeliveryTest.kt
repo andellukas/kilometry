@@ -259,4 +259,13 @@ class DeliveryTest {
         assertTrue(c.isComplete())
         assertEquals("jarolimek.pavel@hans.cz", SmtpConfig.address(ucetni))
     }
+
+    @Test
+    fun accountant_skipsTrialMonths_firstMailForJanuaryOnFirstFebruary() {
+        val s = InMemoryStore()
+        s.put(Keys.FIRST_MONTH, "2026-12"); s.put(Keys.INSTALL_ID, "abc"); s.put(Keys.EMPLOYEE, "Jan Wáclav")
+        val q = ReportQueue(s, { PRAGUE }, { ucetni }, { "Lukáš Anděl" }, { YearMonth.of(2027, 1) })
+        assertEquals(listOf("2026-12"), q.prepareDue(at(2027, 1, 1, 7, 0)))
+        assertEquals(listOf("2027-01", "2027-01-ucetni"), q.prepareDue(at(2027, 2, 1, 7, 0)))
+    }
 }

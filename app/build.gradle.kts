@@ -17,8 +17,8 @@ android {
         applicationId = "cz.kilometry"
         minSdk = 26          // Android 8.0
         targetSdk = 35       // Android 15
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.2.1"
 
         // Firemní přednastavení – zaměstnanec nic nenastavuje.
         // Přístup k odesílacímu e-mailu se doplní jako tajné hodnoty v GitHubu (KM_SMTP_*), nikdy ne do kódu.
@@ -36,6 +36,8 @@ android {
         // krátký měsíční e-mail se součtem km pro účetní (prázdné = neposílat)
         cfg("KM_MAIL_ACCOUNTANT", "Pavel Jarolímek <jarolimek.pavel@hans.cz>")
         cfg("KM_SIGNATURE", "Lukáš Anděl")
+        // ostrý provoz od ledna 2027 (prosinec 2026 je zkušební) – první e-mail účetní 1. 2. 2027
+        cfg("KM_ACCOUNTANT_FROM", "2027-01")
     }
 
     buildFeatures {
