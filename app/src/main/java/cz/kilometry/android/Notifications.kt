@@ -23,7 +23,7 @@ object Notifications {
     const val ID_ALERT_TRACKING = 2
     const val ID_ALERT_REPORT = 3
     private const val ID_TRIP_BASE = 1000
-    private const val BRAND = 0xFF1F5BD6.toInt()
+    private const val BRAND = 0xFFF05A22.toInt()
 
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
