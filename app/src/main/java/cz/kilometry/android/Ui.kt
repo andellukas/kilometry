@@ -99,7 +99,8 @@ class Ui(val c: Context) {
         setTextColor(color)
         if (bold) typeface = medium
         setLineSpacing(0f, 1.12f)
-        if (lines > 0) { maxLines = lines; ellipsize = TextUtils.TruncateAt.END }
+        if (lines == 1) { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        else if (lines > 0) { maxLines = lines; ellipsize = TextUtils.TruncateAt.END }
     }
 
     fun title(s: String) = text(s, 18f, p.text, bold = true).apply { layoutParams = lp(top = 26).apply { leftMargin = dp(4) } }

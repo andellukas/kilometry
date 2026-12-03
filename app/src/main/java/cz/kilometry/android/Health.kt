@@ -24,7 +24,7 @@ enum class Requirement(val title: String, val text: String, val action: String) 
         "Upozornění", "Po jízdě se vás zeptáme, jestli byla pracovní. Stačí jedno klepnutí.", "Povolit upozornění",
     ),
     BATTERY(
-        "Běh na pozadí", "Aby telefon aplikaci kvůli šetření baterie nevypínal.", "Povolit",
+        "Běh na pozadí", "Aby telefon aplikaci kvůli šetření baterie nevypínal.", "Povolit běh na pozadí",
     ),
     GPS_OFF(
         "Poloha v telefonu je vypnutá", "Zapněte polohu (GPS), jinak se jízdy nezapisují.", "Zapnout polohu",
