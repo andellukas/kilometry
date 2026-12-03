@@ -36,6 +36,7 @@ adb uninstall $PKG >/dev/null; adb install "$DBG"; grant
 adb shell am broadcast -n $PKG/cz.kilometry.android.DemoReceiver >/dev/null; sleep 2
 adb shell am start -W -n $ACT; sleep 8; check "ukázková data"
 shot 2-prehled
+ui_has "Ještě nastavit" && echo "POZN: emulátor nepovolil běh na pozadí"
 ui_has "Byla to pracovní jízda" && echo "OK: na Přehledu je jízda k potvrzení"
 swipe_left; check "plocha Jízdy"; shot 3-jizdy
 ui_has "Jízdy v " && echo "OK: přejetí prstem na Jízdy" || echo "CHYBA: přejetí prstem na Jízdy nefunguje"
@@ -51,7 +52,8 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 ui_has "Byla to pracovní jízda" && echo "OK: tlačítko zpět vede na Přehled"
 tap_desc "Nastavení"; sleep 2; check "nastavení"; shot 7-nastaveni
 adb shell input keyevent KEYCODE_BACK; sleep 1
-tap_exact "Pracovní"; sleep 3; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
+tap_exact "Pracovní"; sleep 1; ui_has "Uloženo jako pracovní" && echo "OK: potvrzení po klepnutí"; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
+sleep 5
 tap_exact "Soukromá"; sleep 3; check "vše vyřízeno"; shot 8b-vse-hotovo
 ui_has "Vše je hotovo" && echo "OK: po odpovědích karta Vše je hotovo"
 adb shell cmd uimode night yes 2>/dev/null; sleep 3; adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "tmavý režim"; shot 9-tmavy
@@ -64,6 +66,11 @@ ui_has "Soukromá" && echo "OK: malý displej – tlačítka odpovědi viditeln�
 swipe_left; ui_has "Jízdy v " && echo "OK: malý displej – přejetí prstem" || echo "CHYBA: malý displej – přejetí"; shot 11-maly-jizdy
 swipe_left; shot 12-maly-odesilani
 adb shell wm size reset; adb shell wm density reset
+# velké písmo (nastavení telefonu) – nic se nesmí rozpadnout
+adb shell settings put system font_scale 1.3; sleep 2
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "velké písmo"; shot 13-velke-pismo
+swipe_left; shot 14-velke-pismo-jizdy
+adb shell settings put system font_scale 1.0
 echo "=== CHYBY APLIKACE ==="
 grep -E "FATAL EXCEPTION|AndroidRuntime: (Process|Caused by|java|	at cz)" $LOG | grep -A20 "Process: $PKG" | head -60
 if grep -A1 "FATAL EXCEPTION" $LOG | grep -q "Process: $PKG"; then echo "TEST SELHAL: aplikace spadla"; exit 1; fi
