@@ -1,0 +1,31 @@
+name: Ukázka do Konceptů
+on:
+  workflow_dispatch:
+jobs:
+  draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Uložit ukázkový e-mail do Konceptů v Gmailu (nic se neodesílá)
+        env:
+          KM_SMTP_PASSWORD: ${{ secrets.KM_SMTP_PASSWORD }}
+        run: |
+          python3 - <<'PY'
+          import imaplib, os, re, time
+          user = "vyskovepraceandel@gmail.com"
+          pw = os.environ["KM_SMTP_PASSWORD"].replace(" ", "")
+          data = open("scripts/ukazka-ucetni.eml", "rb").read()
+          m = imaplib.IMAP4_SSL("imap.gmail.com", 993)
+          m.login(user, pw)
+          typ, boxes = m.list()
+          drafts = None
+          for b in boxes:
+              s = b.decode()
+              if "\\Drafts" in s:
+                  drafts = re.search(r'"([^"]+)"\s*$', s).group(1) if s.endswith('"') else s.split(" ")[-1]
+          print("Složka konceptů:", drafts)
+          typ, resp = m.append('"%s"' % drafts, "(\\Draft)", imaplib.Time2Internaldate(time.time()), data)
+          print("Výsledek:", typ, resp)
+          assert typ == "OK"
+          m.logout()
+          PY
