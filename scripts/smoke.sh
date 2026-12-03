@@ -38,6 +38,11 @@ adb shell am start -W -n $ACT; sleep 8; check "ukázková data"
 shot 2-prehled
 ui_has "Ještě nastavit" && echo "POZN: emulátor nepovolil běh na pozadí"
 ui_has "Byla to pracovní jízda" && echo "OK: na Přehledu je jízda k potvrzení"
+# přání k svátku a narozeninám (vynuceno ladicím spouštěčem)
+adb shell am broadcast -n $PKG/cz.kilometry.android.CelebrateReceiver --es kind svatek >/dev/null; sleep 2
+adb shell dumpsys notification --noredact | grep -q "Všechno nejlepší k svátku" && echo "OK: oznámení o svátku přišlo" || echo "CHYBA: oznámení o svátku nepřišlo"
+adb shell am broadcast -n $PKG/cz.kilometry.android.CelebrateReceiver --es kind birthday >/dev/null; sleep 2
+adb shell dumpsys notification --noredact | grep -q "narozeninám" && echo "OK: oznámení k narozeninám přišlo" || echo "CHYBA: oznámení k narozeninám nepřišlo"
 swipe_left; check "plocha Jízdy"; shot 3-jizdy
 ui_has "Jízdy v " && echo "OK: přejetí prstem na Jízdy" || echo "CHYBA: přejetí prstem na Jízdy nefunguje"
 swipe_left; ui_has "2 / " && echo "OK: další plocha jízd" || echo "CHYBA: druhá plocha jízd"
@@ -63,6 +68,14 @@ tap_exact "Pojmenovat"; sleep 2; shot 8c-nazev-akce; check "název akce"
 adb shell input text "Hala%sBrno"; sleep 1; tap_exact "Uložit"; sleep 3
 ui_has "Hala Brno" && echo "OK: akce pojmenována a je vidět" || echo "CHYBA: název akce se neukázal"
 ui_has "Vše je hotovo" && echo "OK: po odpovědích karta Vše je hotovo"; shot 8d-vse-hotovo
+# pozdrav na svátek a narozeniny – změna data v emulátoru (jen pro snímek, logika má vlastní test)
+adb root >/dev/null 2>&1; sleep 1
+adb shell "su 0 toybox date 062409002026.00" 2>/dev/null || adb shell "date 062409002026.00" 2>/dev/null || adb shell "su 0 date 062409002026.00" 2>/dev/null
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 5; shot 15-svatek-pozdrav
+adb shell "su 0 toybox date 030209002027.00" 2>/dev/null || adb shell "date 030209002027.00" 2>/dev/null || adb shell "su 0 date 030209002027.00" 2>/dev/null
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 5; shot 16-narozeniny-pozdrav
+adb shell "su 0 toybox date 120310002026.00" 2>/dev/null || adb shell "date 120310002026.00" 2>/dev/null || true
+adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 4
 adb shell cmd uimode night yes 2>/dev/null; sleep 3; adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "tmavý režim"; shot 9-tmavy
 adb shell cmd uimode night no 2>/dev/null
 # malý telefon (360 × 640 dp) – vše se musí vejít bez posouvání

@@ -12,6 +12,7 @@ class SystemReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 TrackingService.start(c, fromBackground = true)
                 Alarms.scheduleWatchdog(c)
+                Celebrate.check(c)
                 val p = goAsync()
                 Reporting.run(c, retryTransientNow = true) { p.finish() }
             }
@@ -40,6 +41,7 @@ class AlarmReceiver : BroadcastReceiver() {
         }
         TrackingService.start(c, fromBackground = true)
         TrackingService.instance?.let { s -> s.post { val now = System.currentTimeMillis(); s.engine.heartbeat(now); s.engine.onTick(now); s.engine.periodic(now) } }
+        Celebrate.check(c)
         val p = goAsync()
         Reporting.run(c, retryTransientNow = intent.action == ACTION_REPORT) { p.finish() }
     }

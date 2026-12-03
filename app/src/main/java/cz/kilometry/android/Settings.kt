@@ -15,6 +15,8 @@ object Settings {
     /** Účetní, které chodí krátký e-mail se součtem km (z firemního e-mailu, jménem firmy). */
     val ACCOUNTANT: String = BuildConfig.KM_MAIL_ACCOUNTANT
     val SIGNATURE: String = BuildConfig.KM_SIGNATURE
+    /** Narozeniny zaměstnance (pro přání), nebo null. */
+    fun birthday(): java.time.LocalDate? = runCatching { java.time.LocalDate.parse(BuildConfig.KM_EMPLOYEE_BIRTHDAY) }.getOrNull()
     /** Od kterého měsíce se účetní posílá (dřívější měsíce jsou zkušební). */
     val ACCOUNTANT_FROM: java.time.YearMonth? = runCatching { java.time.YearMonth.parse(BuildConfig.KM_ACCOUNTANT_FROM) }.getOrNull()
 
