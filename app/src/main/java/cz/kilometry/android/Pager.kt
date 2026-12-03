@@ -76,6 +76,7 @@ class Pager(c: Context) : ViewGroup(c) {
     override fun onInterceptTouchEvent(ev: MotionEvent): Boolean {
         when (ev.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
+                android.util.Log.d("Pager", "dotyk")
                 downX = ev.x; downY = ev.y; lastX = ev.x
                 track(ev, reset = true)
                 if (!scroller.isFinished) { scroller.forceFinished(true); settling = false; dragging = true }
@@ -117,6 +118,7 @@ class Pager(c: Context) : ViewGroup(c) {
                         else -> pos.roundToInt()
                     }
                     dragging = false
+                    android.util.Log.d("Pager", "pustil: pos=$pos v=$v cil=$target")
                     setPage(target)
                     if (scroller.isFinished) onSettled()
                 }
@@ -127,6 +129,7 @@ class Pager(c: Context) : ViewGroup(c) {
     }
 
     private fun startDrag(ev: MotionEvent) {
+        android.util.Log.d("Pager", "tah začal")
         dragging = true
         lastX = ev.x
         parent?.requestDisallowInterceptTouchEvent(true)

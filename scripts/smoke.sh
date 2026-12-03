@@ -38,6 +38,7 @@ adb shell am start -W -n $ACT; sleep 8; check "ukázková data"
 shot 2-prehled
 ui_has "Byla to pracovní jízda" && echo "OK: na Přehledu je jízda k potvrzení"
 swipe_left; check "plocha Jízdy"; shot 3-jizdy
+adb logcat -d -s Pager:D | tail -20
 ui_has "Jízdy v " && echo "OK: přejetí prstem na Jízdy" || echo "CHYBA: přejetí prstem na Jízdy nefunguje"
 swipe_left; check "plocha Odesílání"; shot 4-odesilani
 ui_has "Další přehled odejde" && echo "OK: přejetí prstem na Odesílání" || echo "CHYBA: plocha Odesílání"
