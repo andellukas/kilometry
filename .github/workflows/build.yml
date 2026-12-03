@@ -68,6 +68,7 @@ jobs:
           KM_SMTP_SECURITY: ${{ secrets.KM_SMTP_SECURITY }}
           KM_SMTP_USER: ${{ secrets.KM_SMTP_USER }}
           KM_SMTP_PASSWORD: ${{ secrets.KM_SMTP_PASSWORD }}
+          KM_HOME: ${{ secrets.KM_HOME }}
           KM_MAIL_FROM: ${{ secrets.KM_MAIL_FROM }}
         run: |
           chmod +x gradlew

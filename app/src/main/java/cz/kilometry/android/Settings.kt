@@ -17,6 +17,9 @@ object Settings {
     val SIGNATURE: String = BuildConfig.KM_SIGNATURE
     /** Narozeniny zaměstnance (pro přání), nebo null. */
     fun birthday(): java.time.LocalDate? = runCatching { java.time.LocalDate.parse(BuildConfig.KM_EMPLOYEE_BIRTHDAY) }.getOrNull()
+    /** Přednastavený domov zaměstnance „šířka,délka“ (prázdné = zaměstnanec si ho uloží sám). */
+    val PRESET_HOME: Pair<Double, Double>? = BuildConfig.KM_HOME.split(',').mapNotNull { it.trim().toDoubleOrNull() }
+        .takeIf { it.size == 2 && it[0] in -90.0..90.0 && it[1] in -180.0..180.0 }?.let { it[0] to it[1] }
     /** Od kterého měsíce se účetní posílá (dřívější měsíce jsou zkušební). */
     val ACCOUNTANT_FROM: java.time.YearMonth? = runCatching { java.time.YearMonth.parse(BuildConfig.KM_ACCOUNTANT_FROM) }.getOrNull()
 
