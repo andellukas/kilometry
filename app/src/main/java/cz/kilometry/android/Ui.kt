@@ -28,29 +28,42 @@ import android.widget.Switch
 import android.widget.TextView
 import cz.kilometry.R
 
-/** Barevná paleta (světlý i tmavý režim podle telefonu). */
+/**
+ * Barevná paleta „kniha jízd“: grafit, teplý papír a signální oranžová (barva výstražných vest
+ * z výškových prací). Oranžová znamená vždy „tady je potřeba vás“ – nikde jinde se nepoužívá.
+ */
 class Palette(c: Context) {
     val dark = (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private fun pick(light: Long, darkV: Long) = (if (dark) darkV else light).toInt()
-    val bg = pick(0xFFF3F4F7, 0xFF0B0F14)
-    val card = pick(0xFFFFFFFF, 0xFF161B22)
-    val field = pick(0xFFF1F3F6, 0xFF1F252E)
-    val text = pick(0xFF111827, 0xFFE8EDF3)
-    val muted = pick(0xFF6B7280, 0xFF9AA4AF)
-    val outline = pick(0xFFE6E8EC, 0xFF262C34)
-    val primary = pick(0xFF1D4ED8, 0xFF6EA8FE)
-    val onPrimary = pick(0xFFFFFFFF, 0xFF0B1220)
-    val primarySoft = pick(0xFFE8EEFC, 0xFF1A2A4A)
-    val hero = pick(0xFF0F2A5F, 0xFF14305F)
-    val heroText = 0xFFFFFFFF.toInt()
-    val heroMuted = 0xFFB9C8EA.toInt()
-    val success = pick(0xFF15803D, 0xFF4ADE80)
-    val successSoft = pick(0xFFDCFCE7, 0xFF10291A)
-    val warn = pick(0xFFB45309, 0xFFFBBF24)
-    val warnSoft = pick(0xFFFEF3C7, 0xFF2B2209)
-    val danger = pick(0xFFB91C1C, 0xFFF87171)
-    val dangerSoft = pick(0xFFFEE2E2, 0xFF2E1515)
-    val neutralSoft = pick(0xFFEEF0F3, 0xFF222831)
+    val bg = pick(0xFFF3F1EC, 0xFF0E0F11)
+    val card = pick(0xFFFFFFFF, 0xFF18191C)
+    val field = pick(0xFFF3F0EA, 0xFF222327)
+    val text = pick(0xFF17181B, 0xFFEEEBE5)
+    val muted = pick(0xFF67635C, 0xFFA39E95)
+    val faint = pick(0xFFA8A399, 0xFF5E5A54)
+    val outline = pick(0xFFE4E0D7, 0xFF2B2C30)
+    /** hlavní tlačítka: grafit (v tmavém režimu papírově světlá) */
+    val primary = pick(0xFF17181B, 0xFFEEEBE5)
+    val onPrimary = pick(0xFFFFFFFF, 0xFF17181B)
+    val primarySoft = pick(0xFFEDE9E1, 0xFF26272B)
+    /** signální oranžová – jen pro to, co čeká na uživatele */
+    val accent = pick(0xFFF05A22, 0xFFFF6B35)
+    val accentText = pick(0xFFC2410C, 0xFFFF8A5C)
+    val accentSoft = pick(0xFFFCEADF, 0xFF33200F)
+    val hero = pick(0xFF17181B, 0xFF222327)
+    val heroCell = pick(0xFF2A2C31, 0xFF33343A)
+    val heroText = 0xFFF4F2ED.toInt()
+    val heroMuted = 0xFF9C978E.toInt()
+    val heroLine = 0x1FFFFFFF
+    val live = 0xFF4ADE80.toInt()
+    val success = pick(0xFF1E7A4C, 0xFF5BD08F)
+    val successSoft = pick(0xFFE3F1E8, 0xFF14271C)
+    val warn = accentText
+    val warnStrong = accent
+    val warnSoft = accentSoft
+    val danger = pick(0xFFB42318, 0xFFF97066)
+    val dangerSoft = pick(0xFFFBE7E5, 0xFF2D1715)
+    val neutralSoft = pick(0xFFEDE9E1, 0xFF26272B)
 }
 
 enum class Btn { PRIMARY, TONAL, OUTLINE, DANGER }
@@ -58,7 +71,16 @@ enum class Btn { PRIMARY, TONAL, OUTLINE, DANGER }
 /** Jednoduché stavební prvky rozhraní – pouze standardní Android View, bez knihoven. */
 class Ui(val c: Context) {
     val p = Palette(c)
-    private val medium: Typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    // písmo Barlow (odvozené z písma dopravních značek, licence OFL) – přibalené v aplikaci
+    val regular: Typeface = font(R.font.barlow_regular, Typeface.DEFAULT)
+    val medium: Typeface = font(R.font.barlow_medium, Typeface.DEFAULT)
+    val semibold: Typeface = font(R.font.barlow_semibold, Typeface.DEFAULT_BOLD)
+    val condensed: Typeface = font(R.font.barlow_condensed_semibold, Typeface.DEFAULT_BOLD)
+
+    private fun font(res: Int, fallback: Typeface): Typeface = try { c.resources.getFont(res) } catch (_: Exception) { fallback }
+
+    /** Číslice stejně široké – kilometry pod sebou lícují jako v tabulce. */
+    fun <T : TextView> tabular(v: T): T = v.apply { fontFeatureSettings = "tnum" }
 
     fun dp(v: Int): Int = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), c.resources.displayMetrics).toInt()
 
@@ -77,23 +99,20 @@ class Ui(val c: Context) {
 
     fun horizontal() = LinearLayout(c).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
 
-    /** Karta se zaoblením a jemným stínem. */
+    /** Karta: bez stínu, s tenkou linkou – čisté a ostré jako vytištěný formulář. */
     fun card(bg: Int = p.card, padDp: Int = 18, topDp: Int = 12) = vertical(padDp).apply {
-        background = rounded(bg, 22)
+        background = rounded(bg, 14, if (bg == p.card) p.outline else null)
         layoutParams = lp(top = topDp)
-        if (!p.dark && bg == p.card) {
-            elevation = dp(1).toFloat()
-            outlineProvider = ViewOutlineProvider.BACKGROUND
-        }
     }
 
     fun text(s: CharSequence, sizeSp: Float = 16f, color: Int = p.text, bold: Boolean = false, lines: Int = 0) = TextView(c).apply {
         text = s
         setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
         setTextColor(color)
-        if (bold) typeface = medium
-        setLineSpacing(0f, 1.12f)
-        if (lines > 0) { maxLines = lines; ellipsize = TextUtils.TruncateAt.END }
+        typeface = if (bold) semibold else regular
+        setLineSpacing(0f, 1.1f)
+        if (lines == 1) { isSingleLine = true; ellipsize = TextUtils.TruncateAt.END }
+        else if (lines > 0) { maxLines = lines; ellipsize = TextUtils.TruncateAt.END }
     }
 
     fun title(s: String) = text(s, 18f, p.text, bold = true).apply { layoutParams = lp(top = 26).apply { leftMargin = dp(4) } }
@@ -111,21 +130,32 @@ class Ui(val c: Context) {
         addView(icon(res, fg, sizeDp / 2), FrameLayout.LayoutParams(dp(sizeDp / 2), dp(sizeDp / 2), Gravity.CENTER))
     }
 
-    fun button(label: String, style: Btn = Btn.PRIMARY, onClick: () -> Unit) = TextView(c).apply {
+    fun button(label: String, style: Btn = Btn.PRIMARY, iconRes: Int? = null, onClick: () -> Unit) = TextView(c).apply {
         text = label
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
-        typeface = medium
+        typeface = semibold
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         minHeight = dp(52)
-        setPadding(dp(18), dp(12), dp(18), dp(12))
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        // popisek tlačítka vždy na jednom řádku
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, TypedValue.COMPLEX_UNIT_SP)
         val (bg, fg, stroke) = when (style) {
             Btn.PRIMARY -> Triple(p.primary, p.onPrimary, null)
             Btn.TONAL -> Triple(p.neutralSoft, p.text, null)
-            Btn.OUTLINE -> Triple(Color.TRANSPARENT, p.primary, p.outline)
+            Btn.OUTLINE -> Triple(Color.TRANSPARENT, p.text, if (p.dark) 0xFF45464B.toInt() else 0xFFCFCAC0.toInt())
             Btn.DANGER -> Triple(p.danger, 0xFFFFFFFF.toInt(), null)
         }
         setTextColor(fg)
-        background = RippleDrawable(ColorStateList.valueOf(0x22000000 or (fg and 0x00FFFFFF)), rounded(bg, 16, stroke), rounded(Color.WHITE, 16))
+        if (iconRes != null) {
+            val d = c.getDrawable(iconRes)?.mutate()
+            d?.setTint(fg)
+            d?.setBounds(0, 0, dp(20), dp(20))
+            setCompoundDrawablesRelative(d, null, null, null)
+            compoundDrawablePadding = dp(8)
+        }
+        background = RippleDrawable(ColorStateList.valueOf(0x22000000 or (fg and 0x00FFFFFF)), rounded(bg, 12, stroke), rounded(Color.WHITE, 12))
         isClickable = true
         isFocusable = true
         setOnClickListener { onClick() }
@@ -133,8 +163,7 @@ class Ui(val c: Context) {
 
     fun iconButton(res: Int, desc: String, tint: Int = p.text, onClick: () -> Unit) = FrameLayout(c).apply {
         contentDescription = desc
-        background = RippleDrawable(ColorStateList.valueOf(0x22000000), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(p.card) }, null)
-        if (!p.dark) { elevation = dp(1).toFloat(); outlineProvider = ViewOutlineProvider.BACKGROUND }
+        background = RippleDrawable(ColorStateList.valueOf(0x22000000), GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(p.card); setStroke(dp(1), p.outline) }, null)
         layoutParams = LinearLayout.LayoutParams(dp(46), dp(46))
         addView(icon(res, tint, 22), FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
         isClickable = true
@@ -142,13 +171,13 @@ class Ui(val c: Context) {
     }
 
     fun pill(label: String, fg: Int, bg: Int, dotColor: Int? = null) = horizontal().apply {
-        background = rounded(bg, 50)
-        setPadding(dp(12), dp(6), dp(14), dp(6))
+        background = rounded(bg, 6)
+        setPadding(dp(9), dp(4), dp(10), dp(4))
         if (dotColor != null) addView(View(c).apply {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dotColor) }
-            layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
+            layoutParams = LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(7) }
         })
-        addView(text(label, 13f, fg, bold = true))
+        addView(text(label, 13.5f, fg, bold = true, lines = 1))
     }
 
     fun input(value: String?, hint: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(c).apply {
@@ -159,12 +188,12 @@ class Ui(val c: Context) {
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
         setTextColor(p.text)
         setHintTextColor(p.muted)
-        background = rounded(p.field, 14)
+        background = rounded(p.field, 12)
         setPadding(dp(16), dp(14), dp(16), dp(14))
         layoutParams = lp(top = 6)
     }
 
-    fun label(s: String) = text(s, 14f, p.muted, bold = true).apply { layoutParams = lp(top = 16) }
+    fun label(s: String) = text(s, 14.5f, p.muted).apply { typeface = medium; layoutParams = lp(top = 16) }
 
     fun helper(s: String) = text(s, 13.5f, p.muted).apply { layoutParams = lp(top = 6) }
 
@@ -186,7 +215,7 @@ class Ui(val c: Context) {
         val cells = ArrayList<LinearLayout>()
         fun paint() = cells.forEachIndexed { i, v ->
             val on = i == sel
-            v.background = rounded(if (on) p.primarySoft else p.field, 14, if (on) p.primary else null)
+            v.background = rounded(if (on) p.primarySoft else p.field, 12, if (on) p.primary else null)
             (v.getChildAt(v.childCount - 1) as TextView).setTextColor(if (on) p.primary else p.text)
             if (v.childCount > 1) (v.getChildAt(0) as ImageView).imageTintList = ColorStateList.valueOf(if (on) p.primary else p.muted)
         }
@@ -209,6 +238,30 @@ class Ui(val c: Context) {
         }
         paint()
         return grid to { sel }
+    }
+
+    /** Malý nadpis velkými písmeny (štítek nad hodnotou). */
+    fun caption(s: String, color: Int = p.muted) = text(s, 13.5f, color, lines = 1).apply { typeface = medium }
+
+    /** Text vždy na jeden řádek; když se nevejde, písmo se samo zmenší (nikdy se nezalomí). */
+    fun one(s: CharSequence, sizeSp: Float, color: Int = p.text, bold: Boolean = false, minSp: Float = 0f) =
+        text(s, sizeSp, color, bold, lines = 1).apply {
+            setLineSpacing(0f, 1f)
+            // zmenšení písma jen u nadpisů s pevnou šířkou; jinak se dlouhý text zkrátí „…“
+            if (minSp > 0f) setAutoSizeTextTypeUniformWithConfiguration(minSp.toInt(), sizeSp.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+
+    fun gradient(a: Int, b: Int, radiusDp: Int = 28) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(a, b)).apply { cornerRadius = dp(radiusDp).toFloat() }
+
+    fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+
+    /** Klikací plocha s vlnkou po dotyku. */
+    fun pressable(v: View, radiusDp: Int = 16, bg: Int = Color.TRANSPARENT, onClick: () -> Unit): View {
+        v.background = RippleDrawable(ColorStateList.valueOf(if (p.dark) 0x22FFFFFF else 0x14000000), if (bg == Color.TRANSPARENT) null else rounded(bg, radiusDp), rounded(Color.WHITE, radiusDp))
+        v.isClickable = true
+        v.isFocusable = true
+        v.setOnClickListener { onClick() }
+        return v
     }
 
     fun space(hDp: Int) = View(c).apply { layoutParams = LinearLayout.LayoutParams(1, dp(hDp)) }
@@ -246,7 +299,7 @@ class Sheet(private val a: Activity, val ui: Ui, title: String?, private val ful
         } else {
             root.background = GradientDrawable().apply {
                 setColor(p.card)
-                val r = ui.dp(28).toFloat()
+                val r = ui.dp(20).toFloat()
                 cornerRadii = floatArrayOf(r, r, r, r, 0f, 0f, 0f, 0f)
             }
             root.addView(View(a).apply {
@@ -256,6 +309,10 @@ class Sheet(private val a: Activity, val ui: Ui, title: String?, private val ful
             if (title != null) root.addView(ui.text(title, 20f, p.text, bold = true).apply { setPadding(ui.dp(22), ui.dp(10), ui.dp(22), ui.dp(4)) })
         }
         val scroll = ScrollView(a).apply { addView(body); isVerticalScrollBarEnabled = false }
+        // po otevření nesmí nic samo skočit do políčka a vyvolat klávesnici
+        body.isFocusableInTouchMode = true
+        body.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        body.requestFocus()
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, if (full) 1f else 0f))
         root.addView(footer)
         dialog.setContentView(root)

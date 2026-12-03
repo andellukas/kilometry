@@ -43,7 +43,7 @@ class TripSheet(
         val b = sheet.body
         b.addView(ui.text(Words.whenShort(trip), 15f, p.muted, bold = true).apply { layoutParams = ui.lp(top = 8) })
         val km = ui.horizontal().apply { gravity = Gravity.BOTTOM }
-        km.addView(ui.text(Format.km(trip.distanceM), 40f, p.text, bold = true).apply { includeFontPadding = false })
+        km.addView(ui.tabular(ui.text(Format.km(trip.distanceM), 44f, p.text)).apply { typeface = ui.condensed; includeFontPadding = false })
         km.addView(ui.text(" km", 18f, p.muted, bold = true).apply { setPadding(0, 0, 0, ui.dp(4)) })
         b.addView(km)
 
@@ -51,10 +51,10 @@ class TripSheet(
         val route = ui.card(p.field, padDp = 6, topDp = 16)
         fun stop(label: String, place: Place?) {
             val row = ui.horizontal().apply { setPadding(ui.dp(10), ui.dp(10), ui.dp(4), ui.dp(10)) }
-            row.addView(ui.badge(R.drawable.ic_place, p.primary, p.card, 38))
+            row.addView(ui.icon(R.drawable.ic_place, p.muted, 22).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = ui.dp(6) })
             val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
-            col.addView(ui.text(label, 13f, p.muted, bold = true))
-            col.addView(ui.text(Notifications.placeLabel(place), 16f, p.text, bold = true, lines = 2))
+            col.addView(ui.caption(label))
+            col.addView(ui.text(Notifications.placeLabel(place, places.values), 16f, p.text, bold = true, lines = 2))
             row.addView(ui.weight(col))
             if (place != null) row.addView(ui.iconButton(R.drawable.ic_edit, "Přejmenovat místo", p.primary) {
                 sheet.dismiss()
@@ -62,9 +62,9 @@ class TripSheet(
             })
             route.addView(row)
         }
-        stop("ODKUD", trip.startPlaceId?.let { places[it] })
+        stop("Odkud", trip.startPlaceId?.let { places[it] })
         route.addView(ui.divider(60))
-        stop("KAM", trip.endPlaceId?.let { places[it] })
+        stop("Kam", trip.endPlaceId?.let { places[it] })
         b.addView(route)
 
         val notes = ArrayList<String>()
@@ -97,32 +97,47 @@ class TripSheet(
 }
 
 /** Pojmenování místa a určení, co to je (domov, práce, ubytování). */
-class PlaceSheet(private val a: Activity, private val ui: Ui, private val place: Place, private val onDone: () -> Unit) {
+class PlaceSheet(
+    private val a: Activity,
+    private val ui: Ui,
+    private val place: Place,
+    /** true = otevřeno z výzvy „Pojmenujte akci“: rovnou psaní názvu, předvybraná Akce */
+    private val asAction: Boolean = false,
+    private val onDone: () -> Unit,
+) {
     fun show() {
         val p = ui.p
-        val sheet = Sheet(a, ui, "Co je to za místo?")
+        val sheet = Sheet(a, ui, if (asAction) "Jak se jmenuje akce?" else "Co je to za místo?")
         val b = sheet.body
-        b.addView(ui.label("Název"))
-        val name = ui.input(place.name, "třeba Stavba Olomouc", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        b.addView(ui.label(if (asAction) "Název akce" else "Název"))
+        val name = ui.input(place.name, "třeba Hala Olomouc", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         b.addView(name)
-        b.addView(ui.label("Typ místa"))
+        if (!asAction) b.addView(ui.label("Typ místa"))
         val types = listOf(PlaceType.HOME, PlaceType.WORK, PlaceType.OTHER)
         val (grid, selected) = ui.choices(
             listOf(
                 R.drawable.ic_home to "Domov",
-                R.drawable.ic_work to "Stavba",
+                R.drawable.ic_work to "Akce",
                 R.drawable.ic_place to "Jiné",
             ),
-            if (place.typeConfirmed) types.indexOf(place.type) else -1,
+            if (place.typeConfirmed) types.indexOf(place.type) else if (asAction) 1 else -1,
         )
-        b.addView(grid)
-        b.addView(ui.helper("Cesty mezi domovem a stavbou nebo mezi dvěma stavbami jsou pracovní. Cesty v okolí jednoho místa (krám, oběd) jsou soukromé."))
+        // u pojmenování akce jen název – typ je jasný (akce), nic dalšího se neřeší
+        if (!asAction) {
+            b.addView(grid)
+            b.addView(ui.helper("Cesty domů a na akce jsou pracovní, cesty v okolí akce (krám, oběd) soukromé."))
+        }
         sheet.footer.addView(ui.button("Uložit") {
+            if (asAction && name.text.isBlank()) { name.error = "Napište název akce"; return@button }
             val type = types.getOrNull(selected()) ?: PlaceType.UNKNOWN
             App.get(a).updatePlace(place.id, name.text.toString(), type)
             sheet.dismiss()
             onDone()
         })
+        if (asAction) {
+            sheet.dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            name.requestFocus()
+        }
         sheet.show()
     }
 }
@@ -153,7 +168,7 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         b.addView(vehicle)
 
         b.addView(ui.label("Domov"))
-        b.addView(ui.helper("Když jste právě doma, můžete tu domov uložit znovu (třeba po stěhování)."))
+        b.addView(ui.helper("Jen když se přestěhujete."))
         lateinit var homeBtn: android.widget.TextView
         homeBtn = ui.button("Jsem teď doma – uložit domov", Btn.TONAL) {
             homeBtn.text = "Zjišťuji polohu…"
@@ -169,7 +184,7 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         val row = ui.horizontal().apply { gravity = Gravity.TOP }
         row.addView(ui.icon(R.drawable.ic_send, p.primary, 22))
         row.addView(ui.weight(ui.text(
-            "Přehled pracovních kilometrů se posílá sám vždy 1. den v měsíci ráno na ${Settings.EMPLOYER_EMAIL}. Nemusíte nic dělat.\n\nSoukromé jízdy se nikam neposílají.",
+            "Přehled se posílá sám 1. den v měsíci. Soukromé jízdy se nikam neposílají.",
             14.5f, p.text,
         ).apply { setPadding(ui.dp(12), 0, 0, 0) }))
         info.addView(row)

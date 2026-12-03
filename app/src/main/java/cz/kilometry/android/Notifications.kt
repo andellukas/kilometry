@@ -23,6 +23,7 @@ object Notifications {
     const val ID_ALERT_TRACKING = 2
     const val ID_ALERT_REPORT = 3
     private const val ID_TRIP_BASE = 1000
+    private const val BRAND = 0xFFF05A22.toInt()
 
     fun createChannels(c: Context) {
         val nm = c.getSystemService(NotificationManager::class.java)
@@ -52,6 +53,7 @@ object Notifications {
     fun status(c: Context, title: String, text: String): Notification =
         Notification.Builder(c, CH_STATUS)
             .setSmallIcon(R.drawable.ic_stat)
+            .setColor(BRAND)
             .setContentTitle(title)
             .setContentText(text)
             .setOngoing(true)
@@ -62,16 +64,32 @@ object Notifications {
             .apply { if (android.os.Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .build()
 
-    fun placeLabel(p: Place?): String = when {
-        p == null -> "Neznámé místo"
-        !p.name.isNullOrBlank() -> p.name.trim()
-        p.type != PlaceType.UNKNOWN -> Format.placeTypeName(p.type)
-        else -> "Místo ${p.id}"
+    /**
+     * Název místa pro člověka: vlastní název (akce) → Domov → „Sklad Vyškov – okolí“ podle nejbližšího
+     * pojmenovaného místa do 5 km → typ místa → „Nové místo“. Nikdy ne nic neříkající „Místo 4“.
+     */
+    fun placeLabel(p: Place?, all: Collection<Place> = emptyList()): String {
+        if (p == null) return "Neznámé místo"
+        if (!p.name.isNullOrBlank()) return p.name.trim()
+        if (p.type == PlaceType.HOME) return "Domov"
+        val near = all.asSequence()
+            .filter { it.id != p.id && (!it.name.isNullOrBlank() || it.type == PlaceType.HOME) }
+            .map { it to cz.kilometry.core.Geo.distance(p.lat, p.lon, it.lat, it.lon) }
+            .filter { it.second < 5_000 }
+            .minByOrNull { it.second }?.first
+        return when {
+            near != null -> "${near.name?.trim()?.takeIf { it.isNotEmpty() } ?: "Domov"} – okolí"
+            p.type != PlaceType.UNKNOWN -> Format.placeTypeName(p.type)
+            else -> "Nové místo"
+        }
     }
+
+    /** Místo, kam se jezdí pracovně, ale ještě nemá název akce. */
+    fun needsName(p: Place?) = p != null && p.name.isNullOrBlank() && (p.type == PlaceType.UNKNOWN || p.type == PlaceType.WORK)
 
     fun tripToConfirm(c: Context, t: Trip, places: Map<Long, Place>) {
         val z = ZoneId.systemDefault()
-        val route = "${placeLabel(t.startPlaceId?.let { places[it] })} → ${placeLabel(t.endPlaceId?.let { places[it] })}"
+        val route = "${placeLabel(t.startPlaceId?.let { places[it] }, places.values)} → ${placeLabel(t.endPlaceId?.let { places[it] }, places.values)}"
         fun action(cls: TripClass, label: String): Notification.Action {
             val i = Intent(c, ActionReceiver::class.java)
                 .setAction(ActionReceiver.ACTION_CLASSIFY)
@@ -89,11 +107,14 @@ object Notifications {
         }
         val n = Notification.Builder(c, CH_TRIPS)
             .setSmallIcon(R.drawable.ic_stat)
+            .setColor(BRAND)
             .setContentTitle("Byla to pracovní jízda? (${Format.km(t.distanceM)} km)")
             .setContentText(route)
             .setStyle(Notification.BigTextStyle().bigText("$route\n${Format.time(t.startTime, z)} – ${Format.time(t.endTime, z)}$hint"))
             .setContentIntent(openApp(c))
             .setAutoCancel(true)
+            .setWhen(t.endTime)
+            .setShowWhen(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             .addAction(action(TripClass.WORK, "Pracovní"))
             .addAction(action(TripClass.PRIVATE, "Soukromá"))
@@ -107,6 +128,7 @@ object Notifications {
     fun alert(c: Context, id: Int, title: String, text: String) {
         val n = Notification.Builder(c, CH_ALERTS)
             .setSmallIcon(R.drawable.ic_stat)
+            .setColor(BRAND)
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
