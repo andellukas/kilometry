@@ -443,7 +443,7 @@ class MainActivity : Activity() {
                     setColor(if (filled) p.text else p.field)
                     setStroke(ui.dp(2), p.text)
                 }
-                layoutParams = LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { marginStart = ui.dp(2); marginEnd = ui.dp(12) }
+                layoutParams = LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { marginStart = ui.dp(8); marginEnd = ui.dp(12) }
             })
             addView(ui.weight(ui.text(Notifications.placeLabel(place), 16f, p.text, bold = true, lines = 1)))
         }
@@ -453,7 +453,7 @@ class MainActivity : Activity() {
             addView(ui.tabular(ui.text("00:00", 15f, 0, lines = 1)).apply { typeface = ui.medium; minWidth = ui.dp(44); visibility = View.INVISIBLE; height = 0 })
             addView(View(this@MainActivity).apply {
                 setBackgroundColor(p.text)
-                layoutParams = LinearLayout.LayoutParams(ui.dp(2), ui.dp(14)).apply { marginStart = ui.dp(6) }
+                layoutParams = LinearLayout.LayoutParams(ui.dp(2), ui.dp(14)).apply { marginStart = ui.dp(12) }
             })
         })
         rows.addView(stop(t.endTime, t.endPlaceId?.let { places[it] }, true))
