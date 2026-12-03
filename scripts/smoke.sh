@@ -48,6 +48,8 @@ ui_has "Jízdy v " && echo "OK: přejetí prstem na Jízdy" || echo "CHYBA: pře
 swipe_left; ui_has "2 / " && echo "OK: další plocha jízd" || echo "CHYBA: druhá plocha jízd"
 tap_exact "Odesílání"; sleep 2; check "plocha Odesílání"; shot 4-odesilani
 ui_has "Odkud a kam se jelo" && echo "OK: plocha Odesílání" || echo "CHYBA: plocha Odesílání"
+ui_has "info@vyskovepraceandel.cz" && echo "OK: zobrazen firemní e-mail" || echo "CHYBA: firemní e-mail se nezobrazil"
+ui_has "zkušební provoz" && echo "OK: poznámka o zkušebním provozu" || echo "CHYBA: poznámka o zkušebním provozu chybí"
 swipe_right; ui_has "Jízdy v " && echo "OK: přejetí prstem zpět" || echo "CHYBA: přejetí zpět"
 tap_exact "Jízdy"; sleep 2; ui_has "Jízdy v " && echo "OK: spodní lišta – Jízdy"
 tap_text "Stavba Slavkov"; sleep 2; check "detail jízdy"; shot 5-detail-jizdy

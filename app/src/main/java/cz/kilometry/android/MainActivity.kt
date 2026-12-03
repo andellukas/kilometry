@@ -810,7 +810,19 @@ class MainActivity : Activity() {
             addView(ui.icon(icon, fg, 20))
             addView(ui.weight(ui.one(text, 15.5f, color).apply { setPadding(ui.dp(14), 0, 0, 0) }))
         }
-        card.addView(line(R.drawable.ic_mail, p.muted, Settings.EMPLOYER_EMAIL))
+        card.addView(line(R.drawable.ic_mail, p.muted, Settings.DISPLAY_EMAIL))
+        // ve zkušebním provozu dát jasně vědět, odkdy začne chodit souhrn pro účetní
+        val accStart = Settings.accountantStart()
+        if (accStart != null && accStart.isAfter(LocalDate.now())) {
+            val note = ui.vertical().apply {
+                background = ui.rounded(p.field, 10)
+                setPadding(ui.dp(13), ui.dp(11), ui.dp(13), ui.dp(11))
+                layoutParams = ui.lp(top = 10).apply { leftMargin = ui.dp(34) }
+            }
+            note.addView(ui.one("Zatím zkušební provoz", 13.5f, p.text, bold = true))
+            note.addView(ui.text("Souhrn pro pana Jarolímka (účetní) začne chodit sám až ${accStart.dayOfMonth}. ${Words.monthGenitive(accStart.monthValue)} ${accStart.year}.", 14f, p.muted).apply { layoutParams = ui.lp(top = 3) })
+            card.addView(note)
+        }
         card.addView(line(R.drawable.ic_check, p.success, "Odešle se samo – nemusíte nic dělat"))
         for (r in waiting) {
             card.addView(line(R.drawable.ic_warning, p.accentText, "Za ${Words.monthAccusative(AccountantMail.monthOf(r.month))} zatím neodešel", p.accentText))
