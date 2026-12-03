@@ -232,10 +232,11 @@ class Ui(val c: Context) {
     fun caption(s: String, color: Int = p.muted) = text(s.uppercase(), 11.5f, color, bold = true, lines = 1).apply { letterSpacing = 0.08f }
 
     /** Text vždy na jeden řádek; když se nevejde, písmo se samo zmenší (nikdy se nezalomí). */
-    fun one(s: CharSequence, sizeSp: Float, color: Int = p.text, bold: Boolean = false, minSp: Float = sizeSp * 0.72f) =
+    fun one(s: CharSequence, sizeSp: Float, color: Int = p.text, bold: Boolean = false, minSp: Float = 0f) =
         text(s, sizeSp, color, bold, lines = 1).apply {
             setLineSpacing(0f, 1f)
-            setAutoSizeTextTypeUniformWithConfiguration(minSp.toInt().coerceAtLeast(9), sizeSp.toInt().coerceAtLeast(10), 1, TypedValue.COMPLEX_UNIT_SP)
+            // zmenšení písma jen u nadpisů s pevnou šířkou; jinak se dlouhý text zkrátí „…“
+            if (minSp > 0f) setAutoSizeTextTypeUniformWithConfiguration(minSp.toInt(), sizeSp.toInt(), 1, TypedValue.COMPLEX_UNIT_SP)
         }
 
     fun gradient(a: Int, b: Int, radiusDp: Int = 28) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(a, b)).apply { cornerRadius = dp(radiusDp).toFloat() }

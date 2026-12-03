@@ -153,7 +153,7 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         b.addView(vehicle)
 
         b.addView(ui.label("Domov"))
-        b.addView(ui.helper("Když jste právě doma, můžete tu domov uložit znovu (třeba po stěhování)."))
+        b.addView(ui.helper("Jen když se přestěhujete."))
         lateinit var homeBtn: android.widget.TextView
         homeBtn = ui.button("Jsem teď doma – uložit domov", Btn.TONAL) {
             homeBtn.text = "Zjišťuji polohu…"
@@ -169,7 +169,7 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         val row = ui.horizontal().apply { gravity = Gravity.TOP }
         row.addView(ui.icon(R.drawable.ic_send, p.primary, 22))
         row.addView(ui.weight(ui.text(
-            "Přehled pracovních kilometrů se posílá sám vždy 1. den v měsíci ráno na ${Settings.EMPLOYER_EMAIL}. Nemusíte nic dělat.\n\nSoukromé jízdy se nikam neposílají.",
+            "Přehled se posílá sám 1. den v měsíci. Soukromé jízdy se nikam neposílají.",
             14.5f, p.text,
         ).apply { setPadding(ui.dp(12), 0, 0, 0) }))
         info.addView(row)

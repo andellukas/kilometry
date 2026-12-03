@@ -464,7 +464,7 @@ class MainActivity : Activity() {
         row.addView(ui.badge(R.drawable.ic_check, p.success, p.successSoft, 44))
         val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
         col.addView(ui.one("Vše je hotovo", 18f, p.text, bold = true))
-        col.addView(ui.one("Jízdy se zapisují samy. Nemusíte nic dělat.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        col.addView(ui.one("Jízdy se zapisují samy.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
         row.addView(ui.weight(col))
         card.addView(row)
         val lastTrip = m.summary.trips.firstOrNull()
@@ -593,7 +593,7 @@ class MainActivity : Activity() {
         val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
         col.addView(ui.text(route(t, places), 15f, p.text, bold = true, lines = 1))
         val sub = "${Format.time(t.startTime, z)} – ${Format.time(t.endTime, z)} · $word" + if (t.gapCount > 0) " · slabé GPS" else ""
-        col.addView(ui.text(sub, 13f, if (t.tripClass == TripClass.UNCLASSIFIED) p.warn else p.muted).apply { layoutParams = ui.lp(top = 1) })
+        col.addView(ui.text(sub, 13f, if (t.tripClass == TripClass.UNCLASSIFIED) p.warn else p.muted, lines = 1).apply { layoutParams = ui.lp(top = 1) })
         row.addView(ui.weight(col))
         row.addView(ui.one("${Format.km(t.distanceM)} km", 15.5f, if (t.tripClass == TripClass.PRIVATE) p.muted else p.text, bold = true))
         return row
