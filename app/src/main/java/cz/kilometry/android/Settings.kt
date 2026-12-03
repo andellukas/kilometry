@@ -11,9 +11,13 @@ import cz.kilometry.core.Store
  */
 object Settings {
     val EMPLOYER_EMAIL: String = BuildConfig.KM_MAIL_TO
+    /** E-mail, který vidí zaměstnanec (firemní adresa). Skutečné odesílání jde přes EMPLOYER_EMAIL. */
+    val DISPLAY_EMAIL: String = BuildConfig.KM_MAIL_SHOW.ifBlank { BuildConfig.KM_MAIL_TO }
     val DEFAULT_EMPLOYEE: String = BuildConfig.KM_EMPLOYEE
     /** Účetní, které chodí krátký e-mail se součtem km (z firemního e-mailu, jménem firmy). */
     val ACCOUNTANT: String = BuildConfig.KM_MAIL_ACCOUNTANT
+    /** Samotná e-mailová adresa účetní (bez jména) pro zobrazení. */
+    val ACCOUNTANT_EMAIL: String = cz.kilometry.core.SmtpConfig.address(BuildConfig.KM_MAIL_ACCOUNTANT)
     val SIGNATURE: String = BuildConfig.KM_SIGNATURE
     /** Narozeniny zaměstnance (pro přání), nebo null. */
     fun birthday(): java.time.LocalDate? = runCatching { java.time.LocalDate.parse(BuildConfig.KM_EMPLOYEE_BIRTHDAY) }.getOrNull()
@@ -22,6 +26,8 @@ object Settings {
         .takeIf { it.size == 2 && it[0] in -90.0..90.0 && it[1] in -180.0..180.0 }?.let { it[0] to it[1] }
     /** Od kterého měsíce se účetní posílá (dřívější měsíce jsou zkušební). */
     val ACCOUNTANT_FROM: java.time.YearMonth? = runCatching { java.time.YearMonth.parse(BuildConfig.KM_ACCOUNTANT_FROM) }.getOrNull()
+    /** Datum prvního automatického e-mailu pro účetní (1. den měsíce po prvním ostrém měsíci), nebo null. */
+    fun accountantStart(): java.time.LocalDate? = ACCOUNTANT_FROM?.plusMonths(1)?.atDay(1)
 
     /** Odesílací účet z firemního přednastavení, nebo null, pokud zatím není dodán. */
     @Suppress("UNUSED_PARAMETER")

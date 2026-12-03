@@ -28,6 +28,8 @@ data class SmtpConfig(
     val to: List<String>,
     /** Skrytá kopie odesílateli – zaměstnanec má doklad o odeslání. */
     val bccSelf: Boolean = true,
+    /** Viditelná kopie (Cc) – příjemci ji v hlavičce vidí. */
+    val cc: List<String> = emptyList(),
     /** Zobrazované jméno odesílatele (např. název firmy). */
     val fromName: String = "",
 ) {
@@ -98,6 +100,7 @@ object Mime {
         fun mailbox(name: String, addr: String) = if (name.isBlank()) addr else "${encodeHeader(name)} <$addr>"
         sb.append("From: ").append(mailbox(cfg.fromName, cfg.from)).append(CRLF)
         sb.append("To: ").append(cfg.to.joinToString(", ") { mailbox(SmtpConfig.displayName(it), SmtpConfig.address(it)) }).append(CRLF)
+        if (cfg.cc.isNotEmpty()) sb.append("Cc: ").append(cfg.cc.joinToString(", ") { mailbox(SmtpConfig.displayName(it), SmtpConfig.address(it)) }).append(CRLF)
         sb.append("Subject: ").append(encodeHeader(msg.subject)).append(CRLF)
         sb.append("Date: ").append(DateTimeFormatter.RFC_1123_DATE_TIME.withLocale(Locale.US).format(msg.date)).append(CRLF)
         sb.append("Message-ID: <").append(msg.messageId).append(">").append(CRLF)
@@ -189,7 +192,7 @@ class SmtpClient(
                 throw SmtpException("Přihlášení k e-mailovému serveru odmítnuto (${r.code}). Zkontrolujte jméno a heslo.", permanent = r.code in 500..599)
             }
             expect(io.cmd("MAIL FROM:<${cfg.from}>"), 250, "MAIL FROM")
-            val rcpts = (cfg.to.map { SmtpConfig.address(it) } + if (cfg.bccSelf) listOf(cfg.from) else emptyList()).distinctBy { it.lowercase(Locale.ROOT) }
+            val rcpts = (cfg.to.map { SmtpConfig.address(it) } + cfg.cc.map { SmtpConfig.address(it) } + if (cfg.bccSelf) listOf(cfg.from) else emptyList()).distinctBy { it.lowercase(Locale.ROOT) }
             for (rc in rcpts) {
                 val rr = io.cmd("RCPT TO:<$rc>")
                 if (rr.code != 250 && rr.code != 251) {

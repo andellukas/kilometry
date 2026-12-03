@@ -25,6 +25,7 @@ android {
         fun cfg(name: String, default: String) =
             buildConfigField("String", name, "\"" + (secret(name)?.takeIf { it.isNotBlank() } ?: default).replace("\\", "\\\\").replace("\"", "\\\"") + "\"")
         cfg("KM_MAIL_TO", "vyskovepraceandel@gmail.com")
+        cfg("KM_MAIL_SHOW", "info@vyskovepraceandel.cz")  // e-mail zobrazený zaměstnanci (odesílá se přes KM_MAIL_TO)
         cfg("KM_EMPLOYEE", "Jan Wáclav")
         cfg("KM_EMPLOYEE_BIRTHDAY", "1981-03-02")  // narozeniny zaměstnance (den přání)
         cfg("KM_SMTP_HOST", "smtp.gmail.com")

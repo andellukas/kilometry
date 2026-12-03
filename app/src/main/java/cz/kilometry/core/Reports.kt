@@ -133,6 +133,8 @@ class ReportDelivery(
     private val zone: () -> ZoneId = { ZoneId.systemDefault() },
     /** Adresa účetní pro e-maily s klíčem „…-ucetni“. */
     private val accountant: () -> String = { "" },
+    /** Viditelná kopie (Cc) na e-mailech pro účetní – doklad pro firmu, že souhrn odešel. */
+    private val accountantCopy: () -> String = { "" },
 ) {
     data class Result(val sent: List<String>, val failed: Map<String, String>, val pending: Int)
 
@@ -166,7 +168,7 @@ class ReportDelivery(
                 failed[r.month] = "Odesílání e-mailu není nastaveno"
                 continue
             }
-            val rcfg = if (AccountantMail.isAccountant(r.month)) cfg.copy(to = listOf(accountant()), bccSelf = false) else cfg
+            val rcfg = if (AccountantMail.isAccountant(r.month)) cfg.copy(to = listOf(accountant()), cc = accountantCopy().takeIf { it.isNotBlank() }?.let { listOf(it) } ?: emptyList(), bccSelf = false) else cfg
             if (!rcfg.isComplete()) {
                 store.updateReport(r.copy(lastError = "Adresa účetní není nastavena", lastErrorPermanent = true, nextAttemptAt = now + 60 * 60_000L))
                 failed[r.month] = "Adresa účetní není nastavena"
