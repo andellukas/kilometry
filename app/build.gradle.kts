@@ -17,8 +17,8 @@ android {
         applicationId = "cz.kilometry"
         minSdk = 26          // Android 8.0
         targetSdk = 35       // Android 15
-        versionCode = 4
-        versionName = "1.2.1"
+        versionCode = 5
+        versionName = "1.3.0"
 
         // Firemní přednastavení – zaměstnanec nic nenastavuje.
         // Přístup k odesílacímu e-mailu se doplní jako tajné hodnoty v GitHubu (KM_SMTP_*), nikdy ne do kódu.

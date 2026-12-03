@@ -32,25 +32,31 @@ import cz.kilometry.R
 class Palette(c: Context) {
     val dark = (c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
     private fun pick(light: Long, darkV: Long) = (if (dark) darkV else light).toInt()
-    val bg = pick(0xFFF3F4F7, 0xFF0B0F14)
-    val card = pick(0xFFFFFFFF, 0xFF161B22)
-    val field = pick(0xFFF1F3F6, 0xFF1F252E)
-    val text = pick(0xFF111827, 0xFFE8EDF3)
-    val muted = pick(0xFF6B7280, 0xFF9AA4AF)
-    val outline = pick(0xFFE6E8EC, 0xFF262C34)
-    val primary = pick(0xFF1D4ED8, 0xFF6EA8FE)
-    val onPrimary = pick(0xFFFFFFFF, 0xFF0B1220)
-    val primarySoft = pick(0xFFE8EEFC, 0xFF1A2A4A)
+    val bg = pick(0xFFF4F6FA, 0xFF0A0E13)
+    val card = pick(0xFFFFFFFF, 0xFF151A21)
+    val field = pick(0xFFF1F3F7, 0xFF1E242D)
+    val text = pick(0xFF0E1726, 0xFFEDF1F6)
+    val muted = pick(0xFF667085, 0xFF98A2B3)
+    val faint = pick(0xFF98A2B3, 0xFF667085)
+    val outline = pick(0xFFE7EAF0, 0xFF242B35)
+    val primary = pick(0xFF1F5BD6, 0xFF79A8FF)
+    val onPrimary = pick(0xFFFFFFFF, 0xFF0A1428)
+    val primarySoft = pick(0xFFE9F0FE, 0xFF182A4A)
     val hero = pick(0xFF0F2A5F, 0xFF14305F)
+    val heroA = pick(0xFF0A2259, 0xFF102449)
+    val heroB = pick(0xFF1F57C9, 0xFF1D4495)
     val heroText = 0xFFFFFFFF.toInt()
-    val heroMuted = 0xFFB9C8EA.toInt()
-    val success = pick(0xFF15803D, 0xFF4ADE80)
-    val successSoft = pick(0xFFDCFCE7, 0xFF10291A)
+    val heroMuted = 0xFFBFD0F5.toInt()
+    val heroLine = 0x29FFFFFF
+    val live = 0xFF4ADE80.toInt()
+    val success = pick(0xFF12805C, 0xFF4ADE80)
+    val successSoft = pick(0xFFE3F6EE, 0xFF0F2A1F)
     val warn = pick(0xFFB45309, 0xFFFBBF24)
-    val warnSoft = pick(0xFFFEF3C7, 0xFF2B2209)
-    val danger = pick(0xFFB91C1C, 0xFFF87171)
-    val dangerSoft = pick(0xFFFEE2E2, 0xFF2E1515)
-    val neutralSoft = pick(0xFFEEF0F3, 0xFF222831)
+    val warnStrong = pick(0xFFD97706, 0xFFF59E0B)
+    val warnSoft = pick(0xFFFFF4DB, 0xFF2B2209)
+    val danger = pick(0xFFC0262D, 0xFFF87171)
+    val dangerSoft = pick(0xFFFDE8E8, 0xFF2E1515)
+    val neutralSoft = pick(0xFFEEF1F5, 0xFF222831)
 }
 
 enum class Btn { PRIMARY, TONAL, OUTLINE, DANGER }
@@ -111,13 +117,16 @@ class Ui(val c: Context) {
         addView(icon(res, fg, sizeDp / 2), FrameLayout.LayoutParams(dp(sizeDp / 2), dp(sizeDp / 2), Gravity.CENTER))
     }
 
-    fun button(label: String, style: Btn = Btn.PRIMARY, onClick: () -> Unit) = TextView(c).apply {
+    fun button(label: String, style: Btn = Btn.PRIMARY, iconRes: Int? = null, onClick: () -> Unit) = TextView(c).apply {
         text = label
         gravity = Gravity.CENTER
         setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
         typeface = medium
         minHeight = dp(52)
-        setPadding(dp(18), dp(12), dp(18), dp(12))
+        setPadding(dp(14), dp(12), dp(14), dp(12))
+        // popisek tlačítka vždy na jednom řádku
+        maxLines = 1
+        setAutoSizeTextTypeUniformWithConfiguration(12, 16, 1, TypedValue.COMPLEX_UNIT_SP)
         val (bg, fg, stroke) = when (style) {
             Btn.PRIMARY -> Triple(p.primary, p.onPrimary, null)
             Btn.TONAL -> Triple(p.neutralSoft, p.text, null)
@@ -125,6 +134,13 @@ class Ui(val c: Context) {
             Btn.DANGER -> Triple(p.danger, 0xFFFFFFFF.toInt(), null)
         }
         setTextColor(fg)
+        if (iconRes != null) {
+            val d = c.getDrawable(iconRes)?.mutate()
+            d?.setTint(fg)
+            d?.setBounds(0, 0, dp(20), dp(20))
+            setCompoundDrawablesRelative(d, null, null, null)
+            compoundDrawablePadding = dp(8)
+        }
         background = RippleDrawable(ColorStateList.valueOf(0x22000000 or (fg and 0x00FFFFFF)), rounded(bg, 16, stroke), rounded(Color.WHITE, 16))
         isClickable = true
         isFocusable = true
@@ -148,7 +164,7 @@ class Ui(val c: Context) {
             background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dotColor) }
             layoutParams = LinearLayout.LayoutParams(dp(8), dp(8)).apply { rightMargin = dp(8) }
         })
-        addView(text(label, 13f, fg, bold = true))
+        addView(text(label, 13f, fg, bold = true, lines = 1))
     }
 
     fun input(value: String?, hint: String, type: Int = InputType.TYPE_CLASS_TEXT) = EditText(c).apply {
@@ -209,6 +225,29 @@ class Ui(val c: Context) {
         }
         paint()
         return grid to { sel }
+    }
+
+    /** Malý nadpis velkými písmeny (štítek nad hodnotou). */
+    fun caption(s: String, color: Int = p.muted) = text(s.uppercase(), 11.5f, color, bold = true, lines = 1).apply { letterSpacing = 0.08f }
+
+    /** Text vždy na jeden řádek; když se nevejde, písmo se samo zmenší (nikdy se nezalomí). */
+    fun one(s: CharSequence, sizeSp: Float, color: Int = p.text, bold: Boolean = false, minSp: Float = sizeSp * 0.72f) =
+        text(s, sizeSp, color, bold, lines = 1).apply {
+            setLineSpacing(0f, 1f)
+            setAutoSizeTextTypeUniformWithConfiguration(minSp.toInt().coerceAtLeast(9), sizeSp.toInt().coerceAtLeast(10), 1, TypedValue.COMPLEX_UNIT_SP)
+        }
+
+    fun gradient(a: Int, b: Int, radiusDp: Int = 28) = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(a, b)).apply { cornerRadius = dp(radiusDp).toFloat() }
+
+    fun oval(color: Int) = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
+
+    /** Klikací plocha s vlnkou po dotyku. */
+    fun pressable(v: View, radiusDp: Int = 16, bg: Int = Color.TRANSPARENT, onClick: () -> Unit): View {
+        v.background = RippleDrawable(ColorStateList.valueOf(if (p.dark) 0x22FFFFFF else 0x14000000), if (bg == Color.TRANSPARENT) null else rounded(bg, radiusDp), rounded(Color.WHITE, radiusDp))
+        v.isClickable = true
+        v.isFocusable = true
+        v.setOnClickListener { onClick() }
+        return v
     }
 
     fun space(hDp: Int) = View(c).apply { layoutParams = LinearLayout.LayoutParams(1, dp(hDp)) }

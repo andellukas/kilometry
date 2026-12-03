@@ -1,8 +1,11 @@
 package cz.kilometry.android
 
 import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
 import android.app.Activity
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -10,14 +13,17 @@ import android.provider.Settings as SysSettings
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewOutlineProvider
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.TextView
 import cz.kilometry.R
-import cz.kilometry.core.Engine
 import cz.kilometry.core.AccountantMail
+import cz.kilometry.core.Engine
 import cz.kilometry.core.Format
 import cz.kilometry.core.MonthSummary
 import cz.kilometry.core.Place
@@ -32,14 +38,29 @@ import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
 
-/** Jediná obrazovka aplikace: stav, pracovní km za měsíc, jízdy k potvrzení a přehled jízd. */
+/**
+ * Hlavní obrazovka: tři plochy bez posouvání nahoru/dolů, mezi kterými se přejíždí prstem
+ * (nebo klepnutím na spodní lištu):
+ *  1. Přehled  – kilometry za měsíc a vždy jen JEDNA věc, kterou je teď potřeba udělat,
+ *  2. Jízdy    – seznam jízd; když se nevejde, pokračuje na další ploše vpravo,
+ *  3. Odesílání – kdy a kam odejde přehled a co se posílá.
+ */
 class MainActivity : Activity() {
 
     private lateinit var ui: Ui
-    private lateinit var content: LinearLayout
+    private lateinit var pager: Pager
+    private lateinit var tabBar: LinearLayout
+    private val tabs = ArrayList<TabViews>()
     private val app get() = App.get(this)
     private val listener: () -> Unit = { load() }
     private val refresher = Runnable { load() }
+
+    /** Klíče ploch v pořadí: "home", "trips#0", "trips#1", …, "send". */
+    private var keys: List<String> = listOf("home")
+    private var pageKey = "home"
+    private var last: Model? = null
+    private var deferred: Model? = null
+    private var renderedHeight = 0
 
     private data class Model(
         val summary: MonthSummary,
@@ -55,15 +76,33 @@ class MainActivity : Activity() {
         val currentKm: Double,
     ) {
         val setupDone get() = steps.all { it.second }
+        val driving get() = state == TripDetector.State.RECORDING || state == TripDetector.State.PAUSED
     }
+
+    private enum class Tab(val label: String, val icon: Int) {
+        HOME("Přehled", R.drawable.ic_dashboard),
+        TRIPS("Jízdy", R.drawable.ic_car),
+        SEND("Odesílání", R.drawable.ic_send),
+    }
+
+    private class TabViews(val tab: Tab, val pill: FrameLayout, val icon: ImageView, val label: TextView, val badge: TextView)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         ui = Ui(this)
-        val scroll = ScrollView(this).apply { setBackgroundColor(ui.p.bg); isFillViewport = true; isVerticalScrollBarEnabled = false }
-        content = ui.vertical().apply { setPadding(ui.dp(18), ui.dp(8), ui.dp(18), ui.dp(28)) }
-        scroll.addView(content, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
-        scroll.setOnApplyWindowInsetsListener { v, insets ->
+        pageKey = savedInstanceState?.getString("page") ?: "home"
+        val root = ui.vertical().apply { setBackgroundColor(ui.p.bg) }
+        pager = Pager(this)
+        pager.onPageChanged = { i -> pageKey = keys.getOrElse(i) { "home" }; paintTabs() }
+        pager.onSettled = { deferred?.let { deferred = null; render(it) } }
+        pager.addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            // výška ploch je známá až po rozvržení – podle ní se určí, kolik jízd se vejde na jednu plochu
+            if (bottom - top != renderedHeight) last?.let { m -> pager.post { render(m) } }
+        }
+        root.addView(pager, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        tabBar = buildTabBar()
+        root.addView(tabBar)
+        root.setOnApplyWindowInsetsListener { v, insets ->
             val (top, bottom) = if (Build.VERSION.SDK_INT >= 30) {
                 val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 i.top to i.bottom
@@ -71,18 +110,30 @@ class MainActivity : Activity() {
                 @Suppress("DEPRECATION")
                 insets.systemWindowInsetTop to insets.systemWindowInsetBottom
             }
-            v.setPadding(0, top, 0, bottom)
+            v.setPadding(0, top, 0, 0)
+            tabBar.setPadding(ui.dp(8), 0, ui.dp(8), bottom + ui.dp(6))
             insets
         }
-        setContentView(scroll)
+        setContentView(root)
         styleSystemBars()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString("page", pageKey)
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // zpět z jiné plochy vede nejdřív na Přehled
+        if (pager.current != 0) goTo("home") else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Barvy systémových lišt – až po setContentView (dříve okno neexistuje). */
     @Suppress("DEPRECATION")
     private fun styleSystemBars() {
         window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = ui.p.bg
+        window.navigationBarColor = ui.p.card
         if (Build.VERSION.SDK_INT >= 30) {
             window.setDecorFitsSystemWindows(false)
             val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
@@ -103,7 +154,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         app.removeListener(listener)
-        content.removeCallbacks(refresher)
+        pager.removeCallbacks(refresher)
         super.onPause()
     }
 
@@ -129,115 +180,283 @@ class MainActivity : Activity() {
         }
     }
 
-    // ------------------------------------------------------------------------------------ vykreslení
+    // ------------------------------------------------------------------------------------ plochy
 
     private fun render(m: Model) {
-        content.removeAllViews()
-        content.removeCallbacks(refresher)
+        last = m
+        // během přejíždění prstem se nic nepřekresluje – počká se, až se plochy zastaví
+        if (pager.isBusy) { deferred = m; return }
+        pager.removeCallbacks(refresher)
         if (m.state == TripDetector.State.RECORDING || m.state == TripDetector.State.PROBING || m.state == TripDetector.State.PAUSED || (m.state == null && m.setupDone)) {
-            content.postDelayed(refresher, 5_000)
+            pager.postDelayed(refresher, 5_000)
         }
-        content.addView(header())
-        content.addView(hero(m))
-        if (!m.setupDone) content.addView(setupCard(m))
-        else if (!m.gpsOn) content.addView(gpsCard())
-        else if (!m.homeSet) content.addView(homeCard())
-        if (m.pending.isNotEmpty()) {
-            content.addView(ui.title(if (m.pending.size == 1) "Byla to pracovní jízda?" else "Byly to pracovní jízdy?"))
-            for (t in m.pending.take(20)) content.addView(pendingCard(t, m.places))
-        }
-        content.addView(ui.title("Jízdy v ${Words.monthLocative(m.summary.month)}"))
-        content.addView(tripsCard(m))
-        content.addView(reportCard(m))
-        content.addView(ui.text("Soukromé jízdy nikomu neposíláme. Zůstávají jen ve vašem telefonu.", 13f, ui.p.muted).apply {
-            gravity = Gravity.CENTER; layoutParams = ui.lp(top = 18)
-        })
+        renderedHeight = pager.height
+        val pages = ArrayList<Pair<String, View>>()
+        pages += "home" to homePage(m)
+        tripsPages(m).forEachIndexed { i, v -> pages += "trips#$i" to v }
+        pages += "send" to sendPage(m)
+        keys = pages.map { it.first }
+        pager.removeAllViews()
+        for ((_, v) in pages) pager.addView(v)
+        var idx = keys.indexOf(pageKey)
+        if (idx < 0 && pageKey.startsWith("trips")) idx = keys.indexOfLast { it.startsWith("trips") }
+        if (idx < 0) idx = 0
+        pager.setPage(idx, smooth = false)
+        pageKey = keys[idx]
+        paintTabs()
     }
 
-    private fun header(): View {
-        val row = ui.horizontal().apply { layoutParams = ui.lp(top = 8) }
+    private fun goTo(key: String) {
+        val i = keys.indexOf(key).takeIf { it >= 0 } ?: return
+        pager.setPage(i)
+    }
+
+    private fun tabOf(key: String) = when {
+        key.startsWith("trips") -> Tab.TRIPS
+        key == "send" -> Tab.SEND
+        else -> Tab.HOME
+    }
+
+    /** Výška plochy v dp (před prvním rozvržením odhad z displeje). */
+    private fun pageHeightDp(): Float {
+        val d = resources.displayMetrics
+        val px = if (pager.height > 0) pager.height else d.heightPixels - ui.dp(150)
+        return px / d.density
+    }
+
+    /** Plocha: obsah se vejde na displej; jen u extrémně malého displeje nebo obřího písma ho jde posunout. */
+    private fun page(): Pair<View, LinearLayout> {
+        val col = ui.vertical().apply { setPadding(ui.dp(20), ui.dp(8), ui.dp(20), ui.dp(14)) }
+        val sv = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(col, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
+        }
+        return sv to col
+    }
+
+    private fun flex(minDp: Int = 12) = View(this).apply {
+        layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+        minimumHeight = ui.dp(minDp)
+    }
+
+    private fun header(over: String, title: String, right: View? = null): View {
+        val p = ui.p
+        val row = ui.horizontal().apply { layoutParams = ui.lp(top = 6) }
         val col = ui.vertical()
-        col.addView(ui.text(Words.today(LocalDate.now()), 14f, ui.p.muted, bold = true))
-        col.addView(ui.text("Pracovní kilometry", 26f, ui.p.text, bold = true))
-        row.addView(ui.weight(col))
-        row.addView(ui.iconButton(R.drawable.ic_settings, "Nastavení", ui.p.muted) { SettingsSheet(this, ui) { load() }.show() })
+        col.addView(ui.one(over, 13.5f, p.muted, bold = true))
+        col.addView(ui.one(title, 27f, p.text, bold = true, minSp = 20f).apply { letterSpacing = -0.01f })
+        row.addView(ui.weight(col, endDp = 12))
+        if (right != null) row.addView(right)
         return row
     }
 
-    private fun hero(m: Model): View {
+    // ------------------------------------------------------------------------------------ 1. Přehled
+
+    private fun homePage(m: Model): View {
+        val (root, col) = page()
+        val compact = pageHeightDp() < 600
+        col.addView(header(Words.today(LocalDate.now()), "Pracovní km",
+            ui.iconButton(R.drawable.ic_settings, "Nastavení", ui.p.muted) { SettingsSheet(this, ui) { load() }.show() }))
+        col.addView(hero(m, compact))
+        col.addView(
+            when {
+                !m.setupDone -> setupCard(m)
+                !m.gpsOn -> gpsCard()
+                m.driving -> liveCard(m)
+                m.pending.isNotEmpty() -> pendingCard(m)
+                !m.homeSet -> homeCard()
+                else -> doneCard(m)
+            }
+        )
+        col.addView(flex())
+        col.addView(reportRow(m))
+        return root
+    }
+
+    private fun hero(m: Model, compact: Boolean): View {
         val p = ui.p
         val s = m.summary
-        val card = ui.card(p.hero, padDp = 22, topDp = 18)
+        val frame = FrameLayout(this).apply {
+            background = ui.gradient(p.heroA, p.heroB, 28)
+            outlineProvider = ViewOutlineProvider.BACKGROUND
+            clipToOutline = true
+            elevation = ui.dp(if (p.dark) 0 else 6).toFloat()
+            if (Build.VERSION.SDK_INT >= 28) { outlineSpotShadowColor = p.heroB; outlineAmbientShadowColor = p.heroB }
+            layoutParams = ui.lp(top = 16)
+        }
+        // decentní tachometr v rohu – jen pro vzhled
+        frame.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_stat)
+            imageTintList = ColorStateList.valueOf(0xFFFFFFFF.toInt())
+            alpha = 0.07f
+            translationX = ui.dp(34).toFloat()
+            translationY = -ui.dp(30).toFloat()
+        }, FrameLayout.LayoutParams(ui.dp(170), ui.dp(170), Gravity.TOP or Gravity.END))
+        val pad = if (compact) 18 else 22
+        val card = ui.vertical().apply { setPadding(ui.dp(pad), ui.dp(pad - 2), ui.dp(pad), ui.dp(pad)) }
+        frame.addView(card)
+
         val top = ui.horizontal()
-        top.addView(ui.weight(ui.text(Format.monthName(s.month).replaceFirstChar { it.uppercase() }, 15f, p.heroMuted, bold = true)))
+        top.addView(ui.weight(ui.caption(Format.monthName(s.month), p.heroMuted), endDp = 8))
         val (label, dot) = when {
-            !m.setupDone -> "Nastavení nedokončeno" to p.danger
-            !m.gpsOn -> "Poloha vypnutá" to p.danger
-            m.state == TripDetector.State.RECORDING -> "Jedete · ${Format.km(m.currentKm)} km" to 0xFF4ADE80.toInt()
-            m.state == TripDetector.State.PAUSED -> "Stojíte · jízda pokračuje" to 0xFFFBBF24.toInt()
-            m.state == TripDetector.State.PROBING -> "Zjišťuji, jestli jedete…" to 0xFF4ADE80.toInt()
+            !m.setupDone -> "Nedokončeno" to 0xFFFCA5A5.toInt()
+            !m.gpsOn -> "Poloha vypnutá" to 0xFFFCA5A5.toInt()
+            m.state == TripDetector.State.RECORDING -> "Jedete" to p.live
+            m.state == TripDetector.State.PAUSED -> "Stojíte" to 0xFFFBBF24.toInt()
+            m.state == TripDetector.State.PROBING -> "Zjišťuji pohyb" to p.live
             m.state == null -> "Spouštím…" to 0xFFFBBF24.toInt()
-            else -> "Vše funguje" to 0xFF4ADE80.toInt()
+            else -> "Vše funguje" to p.live
         }
-        top.addView(ui.pill(label, p.heroText, 0x26FFFFFF, dot))
+        top.addView(ui.pill(label, p.heroText, 0x24FFFFFF, dot))
         card.addView(top)
-        val num = ui.horizontal().apply { gravity = Gravity.BOTTOM; layoutParams = ui.lp(top = 14) }
-        num.addView(ui.text(Format.km(s.workM), 54f, p.heroText, bold = true).apply { includeFontPadding = false })
-        num.addView(ui.text(" km", 22f, p.heroMuted, bold = true).apply { setPadding(0, 0, 0, ui.dp(6)) })
+
+        val num = ui.horizontal().apply { gravity = Gravity.BOTTOM; layoutParams = ui.lp(top = if (compact) 8 else 14) }
+        num.addView(ui.text(Format.km(s.workM), if (compact) 46f else 58f, p.heroText, bold = true, lines = 1).apply {
+            includeFontPadding = false; letterSpacing = -0.02f
+        })
+        num.addView(ui.text(" km", if (compact) 19f else 22f, p.heroMuted, bold = true, lines = 1).apply { setPadding(0, 0, 0, ui.dp(if (compact) 4 else 7)) })
         card.addView(num)
-        card.addView(ui.text("pracovních kilometrů tento měsíc", 15f, p.heroMuted))
-        card.addView(View(this).apply { setBackgroundColor(0x33FFFFFF); layoutParams = ui.lp(h = 1, top = 18, bottom = 14) })
+        card.addView(ui.one("pracovních kilometrů tento měsíc", 14.5f, p.heroMuted).apply { layoutParams = ui.lp(top = 4) })
+        card.addView(View(this).apply { setBackgroundColor(p.heroLine); layoutParams = ui.lp(h = 1, top = if (compact) 12 else 18, bottom = if (compact) 10 else 14) })
+
         val stats = ui.horizontal()
-        fun stat(value: String, label: String) = ui.vertical().apply {
-            addView(ui.text(value, 19f, p.heroText, bold = true))
-            addView(ui.text(label, 13f, p.heroMuted))
+        fun stat(label: String, value: String, valueColor: Int = p.heroText) = ui.vertical().apply {
+            addView(ui.caption(label, p.heroMuted))
+            addView(ui.one(value, 19f, valueColor, bold = true).apply { layoutParams = ui.lp(top = 2) })
         }
-        stats.addView(ui.weight(stat("${s.workCount}", Words.trips(s.workCount, "pracovní"))))
-        stats.addView(ui.weight(stat("${Format.km(s.privateM)} km", "soukromě")))
-        stats.addView(ui.weight(stat("${m.pending.size}", "čeká na odpověď")))
+        stats.addView(ui.weight(stat("Jízdy", "${s.workCount}"), endDp = 8))
+        stats.addView(ui.weight(stat("Soukromé", "${Format.km(s.privateM)} km"), endDp = 8))
+        stats.addView(ui.weight(stat("Potvrdit", "${m.pending.size}", if (m.pending.isNotEmpty()) 0xFFFFD27A.toInt() else p.heroText)))
         card.addView(stats)
-        return card
+        return frame
     }
+
+    /** Bílá karta pro „co je teď potřeba“. */
+    private fun actionCard(bg: Int = ui.p.card) = ui.card(bg, padDp = 18, topDp = 14)
 
     private fun setupCard(m: Model): View {
         val p = ui.p
-        val card = ui.card(topDp = 14)
+        val card = actionCard()
         val left = m.steps.count { !it.second }
-        card.addView(ui.text("Dokončete nastavení", 19f, p.text, bold = true))
-        card.addView(ui.text("Zbývá ${Words.steps(left)}. Zabere to minutu – pak už nemusíte nic dělat.", 15f, p.muted).apply { layoutParams = ui.lp(top = 4, bottom = 8) })
+        val head = ui.horizontal()
+        head.addView(ui.weight(ui.one("Dokončete nastavení", 19f, p.text, bold = true), endDp = 8))
+        head.addView(ui.pill("Zbývá ${Words.steps(left)}", p.warn, p.warnSoft))
+        card.addView(head)
+        card.addView(ui.text("Zabere to minutu. Pak už nemusíte nic dělat.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2, bottom = 4) })
         val next = m.steps.firstOrNull { !it.second }?.first
         m.steps.forEachIndexed { i, (r, done) ->
-            val row = ui.horizontal().apply { layoutParams = ui.lp(top = 10); gravity = Gravity.TOP }
+            val row = ui.horizontal().apply { layoutParams = ui.lp(top = 8); gravity = Gravity.TOP }
             row.addView(
-                if (done) ui.badge(R.drawable.ic_check, p.success, p.successSoft, 34)
-                else ui.text("${i + 1}", 15f, if (r == next) p.onPrimary else p.muted, bold = true).apply {
+                if (done) ui.badge(R.drawable.ic_check, p.success, p.successSoft, 30)
+                else ui.text("${i + 1}", 14f, if (r == next) p.onPrimary else p.muted, bold = true).apply {
                     gravity = Gravity.CENTER
-                    background = ui.rounded(if (r == next) p.primary else p.neutralSoft, 17)
-                    layoutParams = LinearLayout.LayoutParams(ui.dp(34), ui.dp(34))
+                    background = ui.oval(if (r == next) p.primary else p.neutralSoft)
+                    layoutParams = LinearLayout.LayoutParams(ui.dp(30), ui.dp(30))
                 }
             )
-            val col = ui.vertical().apply { setPadding(ui.dp(14), ui.dp(6), 0, 0) }
-            col.addView(ui.text(r.title, 16f, if (done) p.muted else p.text, bold = true))
-            if (r == next) col.addView(ui.text(r.text, 14.5f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+            val col = ui.vertical().apply { setPadding(ui.dp(12), ui.dp(4), 0, 0) }
+            col.addView(ui.one(r.title, 15.5f, if (done) p.muted else p.text, bold = r == next))
+            if (r == next) col.addView(ui.text(r.text, 13.5f, p.muted).apply { layoutParams = ui.lp(top = 1) })
             row.addView(ui.weight(col))
             card.addView(row)
         }
-        if (next != null) card.addView(ui.button(next.action) { fix(next) }.apply { layoutParams = ui.lp(top = 18) })
+        if (next != null) card.addView(ui.button(next.action) { fix(next) }.apply { layoutParams = ui.lp(top = 14) })
+        return card
+    }
+
+    private fun gpsCard(): View {
+        val p = ui.p
+        val card = actionCard(p.dangerSoft)
+        val row = ui.horizontal()
+        row.addView(ui.badge(R.drawable.ic_warning, p.danger, p.card, 40))
+        row.addView(ui.weight(ui.one(Requirement.GPS_OFF.title, 17f, p.text, bold = true).apply { setPadding(ui.dp(12), 0, 0, 0) }))
+        card.addView(row)
+        card.addView(ui.text(Requirement.GPS_OFF.text, 14.5f, p.text).apply { layoutParams = ui.lp(top = 8) })
+        card.addView(ui.button(Requirement.GPS_OFF.action, Btn.DANGER) { fix(Requirement.GPS_OFF) }.apply { layoutParams = ui.lp(top = 14) })
+        return card
+    }
+
+    /** Během jízdy se na nic neptáme – jen klidně ukážeme, že se jízda zapisuje. */
+    private fun liveCard(m: Model): View {
+        val p = ui.p
+        val card = actionCard()
+        val row = ui.horizontal()
+        val dot = View(this).apply {
+            background = ui.oval(if (m.state == TripDetector.State.PAUSED) p.warnStrong else p.success)
+            layoutParams = LinearLayout.LayoutParams(ui.dp(12), ui.dp(12)).apply { marginStart = ui.dp(4); marginEnd = ui.dp(14) }
+        }
+        pulse(dot)
+        row.addView(dot)
+        val col = ui.vertical()
+        col.addView(ui.one(if (m.state == TripDetector.State.PAUSED) "Stojíte – jízda pokračuje" else "Právě jedete", 18f, p.text, bold = true))
+        col.addView(ui.one("Jízda se zapisuje sama. Věnujte se řízení.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        row.addView(ui.weight(col, endDp = 10))
+        val km = ui.vertical().apply { gravity = Gravity.END }
+        km.addView(ui.one(Format.km(m.currentKm), 24f, p.text, bold = true))
+        km.addView(ui.one("km", 12.5f, p.muted, bold = true).apply { gravity = Gravity.END })
+        row.addView(km)
+        card.addView(row)
+        return card
+    }
+
+    private fun pulse(v: View) {
+        val a = ObjectAnimator.ofFloat(v, View.ALPHA, 1f, 0.25f).apply {
+            duration = 900; repeatCount = ValueAnimator.INFINITE; repeatMode = ValueAnimator.REVERSE
+        }
+        v.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
+            override fun onViewAttachedToWindow(view: View) { a.start() }
+            override fun onViewDetachedFromWindow(view: View) { a.cancel() }
+        })
+    }
+
+    /** Jedna jízda k potvrzení – vždy jen jedna, po odpovědi se ukáže další. */
+    private fun pendingCard(m: Model): View {
+        val p = ui.p
+        val t = m.pending.first()
+        val card = actionCard()
+        val head = ui.horizontal()
+        head.addView(ui.weight(ui.one("Byla to pracovní jízda?", 19f, p.text, bold = true), endDp = 8))
+        head.addView(ui.pill(if (m.pending.size > 1) "1 z ${m.pending.size}" else "Odpovězte", p.warn, p.warnSoft, p.warnStrong))
+        card.addView(head)
+
+        val trip = ui.horizontal().apply { setPadding(ui.dp(12), ui.dp(12), ui.dp(14), ui.dp(12)); layoutParams = ui.lp(top = 12) }
+        ui.pressable(trip, 16, p.field) { TripSheet(this, ui, t, m.places) { load() }.show() }
+        trip.addView(ui.badge(R.drawable.ic_car, p.warnStrong, p.warnSoft, 40))
+        val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(10), 0) }
+        col.addView(ui.one(route(t, m.places), 15.5f, p.text, bold = true))
+        col.addView(ui.one(Words.whenShort(t), 13f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        trip.addView(ui.weight(col))
+        trip.addView(ui.one("${Format.km(t.distanceM)} km", 17f, p.text, bold = true))
+        card.addView(trip)
+
+        val suggestPrivate = t.suggestion == TripClass.PRIVATE
+        if (t.suggestion != TripClass.UNCLASSIFIED) {
+            card.addView(ui.one(if (suggestPrivate) "Tip: podle trasy nejspíš soukromá" else "Tip: podle trasy nejspíš pracovní", 13f, p.primary, bold = true).apply {
+                layoutParams = ui.lp(top = 10); setPadding(ui.dp(4), 0, 0, 0)
+            })
+        }
+        // doporučená odpověď je výrazná (modrá), druhá klidná (šedá)
+        val buttons = ui.horizontal().apply { layoutParams = ui.lp(top = 12) }
+        buttons.addView(ui.weight(ui.button("Pracovní", if (suggestPrivate) Btn.TONAL else Btn.PRIMARY, R.drawable.ic_work) { app.classify(t.id, TripClass.WORK) }, 1f, 10))
+        buttons.addView(ui.weight(ui.button("Soukromá", if (suggestPrivate) Btn.PRIMARY else Btn.TONAL, R.drawable.ic_home) { app.classify(t.id, TripClass.PRIVATE) }))
+        card.addView(buttons)
         return card
     }
 
     private fun homeCard(): View {
         val p = ui.p
-        val card = ui.card(topDp = 14)
+        val card = actionCard()
         val row = ui.horizontal().apply { gravity = Gravity.TOP }
-        row.addView(ui.badge(R.drawable.ic_home, p.primary, p.primarySoft))
-        val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
-        col.addView(ui.text("Uložte si domov", 17f, p.text, bold = true))
-        col.addView(ui.text("Až budete doma, klepněte na tlačítko. Cesty z domova na stavbu a zpět se pak budou počítat samy.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        row.addView(ui.badge(R.drawable.ic_home, p.primary, p.primarySoft, 40))
+        val col = ui.vertical().apply { setPadding(ui.dp(12), 0, 0, 0) }
+        col.addView(ui.one("Uložte si domov", 18f, p.text, bold = true))
+        col.addView(ui.text("Až budete doma, klepněte na tlačítko. Cesty domů a ze stavby se pak počítají samy.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
         row.addView(ui.weight(col))
         card.addView(row)
-        lateinit var btn: android.widget.TextView
-        btn = ui.button("Jsem teď doma – uložit") {
+        lateinit var btn: TextView
+        btn = ui.button("Jsem teď doma – uložit", Btn.PRIMARY, R.drawable.ic_home) {
             btn.text = "Zjišťuji polohu…"
             btn.isEnabled = false
             HomeLocator.locate(this) { loc ->
@@ -246,7 +465,7 @@ class MainActivity : Activity() {
                     btn.text = "Domov uložen"
                 } else {
                     btn.isEnabled = true
-                    btn.text = "Nepodařilo se – zkuste to venku"
+                    btn.text = "Nepodařilo se – zkuste venku"
                 }
             }
         }.apply { layoutParams = ui.lp(top = 14) }
@@ -254,112 +473,280 @@ class MainActivity : Activity() {
         return card
     }
 
-    private fun gpsCard(): View {
+    /** Vše vyřízeno – klidná zelená karta a poslední jízda. */
+    private fun doneCard(m: Model): View {
         val p = ui.p
-        val card = ui.card(p.dangerSoft, topDp = 14)
+        val card = actionCard()
         val row = ui.horizontal()
-        row.addView(ui.icon(R.drawable.ic_warning, p.danger, 24))
-        row.addView(ui.text(Requirement.GPS_OFF.title, 17f, p.text, bold = true).apply { setPadding(ui.dp(12), 0, 0, 0) })
+        row.addView(ui.badge(R.drawable.ic_check, p.success, p.successSoft, 44))
+        val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
+        col.addView(ui.one("Vše je hotovo", 18f, p.text, bold = true))
+        col.addView(ui.one("Jízdy se zapisují samy. Nemusíte nic dělat.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        row.addView(ui.weight(col))
         card.addView(row)
-        card.addView(ui.text(Requirement.GPS_OFF.text, 15f, p.text).apply { layoutParams = ui.lp(top = 6) })
-        card.addView(ui.button(Requirement.GPS_OFF.action, Btn.DANGER) { fix(Requirement.GPS_OFF) }.apply { layoutParams = ui.lp(top = 14) })
+        val lastTrip = m.summary.trips.firstOrNull()
+        if (lastTrip != null) {
+            card.addView(View(this).apply { setBackgroundColor(p.outline); layoutParams = ui.lp(h = 1, top = 16, bottom = 4) })
+            card.addView(ui.caption("Poslední jízda", p.faint).apply { layoutParams = ui.lp(top = 8); setPadding(ui.dp(2), 0, 0, 0) })
+            card.addView(tripRow(lastTrip, m.places, inset = false))
+        }
         return card
     }
 
-    private fun pendingCard(t: Trip, places: Map<Long, Place>): View {
+    private fun reportRow(m: Model): View {
         val p = ui.p
-        val card = ui.card(topDp = 12)
-        val top = ui.horizontal().apply { gravity = Gravity.TOP }
-        top.addView(ui.badge(R.drawable.ic_help, p.warn, p.warnSoft))
-        val col = ui.vertical().apply { setPadding(ui.dp(14), 0, ui.dp(8), 0) }
-        col.addView(ui.text(route(t, places), 16.5f, p.text, bold = true, lines = 2))
-        col.addView(ui.text(Words.whenShort(t), 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
-        if (t.suggestion != TripClass.UNCLASSIFIED) {
-            col.addView(ui.text(if (t.suggestion == TripClass.WORK) "Nejspíš pracovní" else "Nejspíš soukromá", 13.5f, p.primary, bold = true).apply { layoutParams = ui.lp(top = 4) })
-        }
-        top.addView(ui.weight(col))
-        top.addView(ui.text("${Format.km(t.distanceM)} km", 19f, p.text, bold = true))
-        top.setOnClickListener { TripSheet(this, ui, t, places) { load() }.show() }
-        card.addView(top)
-        val buttons = ui.horizontal().apply { layoutParams = ui.lp(top = 16) }
-        buttons.addView(ui.weight(ui.button("Pracovní", Btn.PRIMARY) { app.classify(t.id, TripClass.WORK) }, 1f, 10))
-        buttons.addView(ui.weight(ui.button("Soukromá", Btn.TONAL) { app.classify(t.id, TripClass.PRIVATE) }))
-        card.addView(buttons)
-        return card
-    }
-
-    private fun route(t: Trip, places: Map<Long, Place>) =
-        "${Notifications.placeLabel(t.startPlaceId?.let { places[it] })} → ${Notifications.placeLabel(t.endPlaceId?.let { places[it] })}"
-
-    private fun tripsCard(m: Model): View {
-        val p = ui.p
-        val card = ui.card(padDp = 6, topDp = 12)
-        val trips = m.summary.trips
-        if (trips.isEmpty()) {
-            val box = ui.vertical(22).apply { gravity = Gravity.CENTER_HORIZONTAL }
-            box.addView(ui.badge(R.drawable.ic_car, p.primary, p.primarySoft, 56))
-            box.addView(ui.text("Zatím žádné jízdy", 17f, p.text, bold = true).apply { layoutParams = ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, top = 12) })
-            box.addView(ui.text("Až pojedete autem, jízda se zapíše sama. Nemusíte nic zapínat.", 15f, p.muted).apply {
-                gravity = Gravity.CENTER; layoutParams = ui.lp(top = 4)
-            })
-            card.addView(box)
-            return card
-        }
         val z = ZoneId.systemDefault()
-        var lastDay: LocalDate? = null
-        trips.take(100).forEach { t ->
-            val day = Format.zdt(t.startTime, z).toLocalDate()
-            if (day != lastDay) {
-                card.addView(ui.text(Words.dayHeader(day), 13.5f, p.muted, bold = true).apply { setPadding(ui.dp(14), ui.dp(if (lastDay == null) 10 else 18), 0, ui.dp(4)) })
-                lastDay = day
-            }
-            val row = ui.horizontal().apply {
-                setPadding(ui.dp(12), ui.dp(10), ui.dp(14), ui.dp(10))
-                background = android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x14000000), null, ui.rounded(0xFFFFFFFF.toInt(), 14))
-                setOnClickListener { TripSheet(this@MainActivity, ui, t, m.places) { load() }.show() }
-            }
-            val (icon, fg, bg, word) = when (t.tripClass) {
-                TripClass.WORK -> Quad(R.drawable.ic_work, p.primary, p.primarySoft, "pracovní")
-                TripClass.PRIVATE -> Quad(R.drawable.ic_home, p.muted, p.neutralSoft, "soukromá")
-                TripClass.UNCLASSIFIED -> Quad(R.drawable.ic_help, p.warn, p.warnSoft, "čeká na odpověď")
-            }
-            row.addView(ui.badge(icon, fg, bg, 40))
-            val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
-            col.addView(ui.text(route(t, m.places), 15.5f, p.text, bold = true, lines = 1))
-            val sub = "${Format.time(t.startTime, z)} – ${Format.time(t.endTime, z)} · $word"
-            col.addView(ui.text(sub, 13.5f, if (t.tripClass == TripClass.UNCLASSIFIED) p.warn else p.muted, lines = 1))
-            if (t.gapCount > 0) col.addView(ui.text("Chvíli nebyl signál GPS", 12.5f, p.warn))
-            row.addView(ui.weight(col))
-            row.addView(ui.text("${Format.km(t.distanceM)} km", 16f, p.text, bold = true))
-            card.addView(row)
+        val waiting = m.reports.filter { it.status != ReportStatus.SENT }.distinctBy { it.month.take(7) }
+        val row = ui.horizontal().apply { setPadding(ui.dp(14), ui.dp(12), ui.dp(10), ui.dp(12)); layoutParams = ui.lp(top = 4) }
+        ui.pressable(row, 20, if (waiting.isNotEmpty()) p.warnSoft else p.card) { goTo("send") }
+        row.addView(ui.badge(R.drawable.ic_send, if (waiting.isNotEmpty()) p.warn else p.primary, if (waiting.isNotEmpty()) p.card else p.primarySoft, 38))
+        val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
+        col.addView(ui.one("Přehled pro firmu", 15.5f, p.text, bold = true))
+        val next = Format.zdt(m.nextReport, z)
+        val sub = if (waiting.isNotEmpty()) "Přehled za ${Words.monthAccusative(AccountantMail.monthOf(waiting.first().month))} zatím neodešel"
+        else "Odejde sám ${next.dayOfMonth}. ${Words.monthGenitive(next.monthValue)} v 7:00"
+        col.addView(ui.one(sub, 13.5f, if (waiting.isNotEmpty()) p.warn else p.muted).apply { layoutParams = ui.lp(top = 1) })
+        row.addView(ui.weight(col))
+        row.addView(ui.icon(R.drawable.ic_chevron, p.faint, 22))
+        return row
+    }
+
+    // ------------------------------------------------------------------------------------ 2. Jízdy
+
+    private sealed class Item {
+        class Day(val day: LocalDate) : Item()
+        class Row(val trip: Trip) : Item()
+    }
+
+    private fun tripsPages(m: Model): List<View> {
+        val p = ui.p
+        val z = ZoneId.systemDefault()
+        val trips = m.summary.trips.take(200)
+        val title = "Jízdy v ${Words.monthLocative(m.summary.month)}"
+        val over = Format.monthName(m.summary.month).replaceFirstChar { it.uppercase() }
+        if (trips.isEmpty()) {
+            val (root, col) = page()
+            col.addView(header(over, title))
+            col.addView(flex())
+            val box = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL }
+            box.addView(ui.badge(R.drawable.ic_car, p.primary, p.primarySoft, 72))
+            box.addView(ui.one("Zatím žádné jízdy", 19f, p.text, bold = true).apply { gravity = Gravity.CENTER; layoutParams = ui.lp(top = 16) })
+            box.addView(ui.text("Až pojedete autem, jízda se tu objeví sama.\nNemusíte nic zapínat.", 14.5f, p.muted).apply { gravity = Gravity.CENTER; layoutParams = ui.lp(top = 6) })
+            col.addView(box)
+            col.addView(flex())
+            return listOf(root)
         }
-        return card
+
+        // rozdělení jízd na plochy podle výšky displeje (žádné posouvání nahoru/dolů)
+        val fs = resources.configuration.fontScale.coerceIn(1f, 1.3f)
+        val rowH = 64 * fs
+        val dayH = 34 * fs
+        val avail = (pageHeightDp() - 196 * fs).coerceAtLeast(rowH + dayH)
+        val chunks = ArrayList<List<Item>>()
+        var cur = ArrayList<Item>()
+        var used = 0f
+        var lastDay: LocalDate? = null
+        for (t in trips) {
+            val day = Format.zdt(t.startTime, z).toLocalDate()
+            val needHeader = day != lastDay || cur.isEmpty()
+            val need = rowH + if (needHeader) dayH else 0f
+            if (cur.isNotEmpty() && used + need > avail) {
+                chunks += cur; cur = ArrayList(); used = 0f
+            }
+            if (day != lastDay || cur.isEmpty()) { cur += Item.Day(day); used += dayH }
+            cur += Item.Row(t); used += rowH
+            lastDay = day
+        }
+        if (cur.isNotEmpty()) chunks += cur
+
+        val unclassifiedM = trips.filter { it.tripClass == TripClass.UNCLASSIFIED }.sumOf { it.distanceM }
+        return chunks.mapIndexed { i, items ->
+            val (root, col) = page()
+            col.addView(header(over, title, if (chunks.size > 1) ui.pill("${i + 1} / ${chunks.size}", p.muted, p.neutralSoft) else null))
+            val chips = ui.horizontal().apply { layoutParams = ui.lp(top = 12) }
+            fun chip(dot: Int, label: String, value: String) = ui.horizontal().apply {
+                background = ui.rounded(p.card, 14)
+                setPadding(ui.dp(12), ui.dp(9), ui.dp(12), ui.dp(9))
+                addView(View(this@MainActivity).apply { background = ui.oval(dot); layoutParams = LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)).apply { marginEnd = ui.dp(8) } })
+                addView(ui.weight(ui.one(label, 13f, p.muted, bold = true), endDp = 6))
+                addView(ui.one(value, 14f, p.text, bold = true))
+            }
+            chips.addView(ui.weight(chip(p.primary, "Pracovní", "${Format.km(m.summary.workM)} km"), endDp = 8))
+            chips.addView(ui.weight(
+                if (unclassifiedM > 0) chip(p.warnStrong, "Čeká", "${Format.km(unclassifiedM)} km")
+                else chip(p.faint, "Soukromé", "${Format.km(m.summary.privateM)} km")
+            ))
+            col.addView(chips)
+
+            val card = ui.card(padDp = 6, topDp = 12)
+            for (it in items) when (it) {
+                is Item.Day -> card.addView(ui.caption(Words.dayHeader(it.day), p.faint).apply {
+                    gravity = Gravity.BOTTOM
+                    setPadding(ui.dp(12), 0, ui.dp(12), ui.dp(6))
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(dayH.toInt()))
+                })
+                is Item.Row -> card.addView(tripRow(it.trip, m.places, inset = true).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(rowH.toInt()))
+                })
+            }
+            col.addView(card)
+            col.addView(flex())
+            if (chunks.size > 1) col.addView(pageDots(i, chunks.size))
+            root
+        }
+    }
+
+    private fun pageDots(i: Int, n: Int): View {
+        val p = ui.p
+        val box = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; layoutParams = ui.lp(top = 8) }
+        val dots = ui.horizontal().apply { gravity = Gravity.CENTER }
+        for (k in 0 until n) dots.addView(View(this).apply {
+            background = ui.rounded(if (k == i) p.primary else p.outline, 4)
+            layoutParams = LinearLayout.LayoutParams(ui.dp(if (k == i) 20 else 7), ui.dp(7)).apply { marginStart = ui.dp(3); marginEnd = ui.dp(3) }
+        })
+        box.addView(dots)
+        box.addView(ui.one(if (i < n - 1) "Starší jízdy – přejeďte prstem doleva" else "Novější jízdy – přejeďte prstem doprava", 12.5f, p.faint).apply {
+            gravity = Gravity.CENTER; layoutParams = ui.lp(top = 8)
+        })
+        return box
+    }
+
+    private fun tripRow(t: Trip, places: Map<Long, Place>, inset: Boolean): View {
+        val p = ui.p
+        val z = ZoneId.systemDefault()
+        val row = ui.horizontal().apply { setPadding(ui.dp(if (inset) 10 else 2), ui.dp(8), ui.dp(if (inset) 12 else 4), ui.dp(8)) }
+        ui.pressable(row, 14) { TripSheet(this, ui, t, places) { load() }.show() }
+        val (icon, fg, bg, word) = when (t.tripClass) {
+            TripClass.WORK -> Quad(R.drawable.ic_work, p.primary, p.primarySoft, "Pracovní")
+            TripClass.PRIVATE -> Quad(R.drawable.ic_home, p.muted, p.neutralSoft, "Soukromá")
+            TripClass.UNCLASSIFIED -> Quad(R.drawable.ic_help, p.warnStrong, p.warnSoft, "Čeká na odpověď")
+        }
+        row.addView(ui.badge(icon, fg, bg, 40))
+        val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
+        col.addView(ui.one(route(t, places), 15f, p.text, bold = true))
+        val sub = "${Format.time(t.startTime, z)} – ${Format.time(t.endTime, z)} · $word" + if (t.gapCount > 0) " · slabé GPS" else ""
+        col.addView(ui.one(sub, 13f, if (t.tripClass == TripClass.UNCLASSIFIED) p.warn else p.muted).apply { layoutParams = ui.lp(top = 1) })
+        row.addView(ui.weight(col))
+        row.addView(ui.one("${Format.km(t.distanceM)} km", 15.5f, if (t.tripClass == TripClass.PRIVATE) p.muted else p.text, bold = true))
+        return row
     }
 
     private data class Quad(val a: Int, val b: Int, val c: Int, val d: String)
 
-    private fun reportCard(m: Model): View {
+    private fun route(t: Trip, places: Map<Long, Place>) =
+        "${Notifications.placeLabel(t.startPlaceId?.let { places[it] })} → ${Notifications.placeLabel(t.endPlaceId?.let { places[it] })}"
+
+    // ------------------------------------------------------------------------------------ 3. Odesílání
+
+    private fun sendPage(m: Model): View {
         val p = ui.p
         val z = ZoneId.systemDefault()
-        val card = ui.card(topDp = 26)
-        val row = ui.horizontal().apply { gravity = Gravity.TOP }
-        row.addView(ui.badge(R.drawable.ic_send, p.primary, p.primarySoft))
-        val col = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
-        col.addView(ui.text("Přehled pro zaměstnavatele", 17f, p.text, bold = true))
+        val (root, col) = page()
+        col.addView(header("Automaticky každý měsíc", "Odesílání"))
+
         val waiting = m.reports.filter { it.status != ReportStatus.SENT }.distinctBy { it.month.take(7) }
         val lastSent = m.reports.filter { it.status == ReportStatus.SENT && !AccountantMail.isAccountant(it.month) }.maxByOrNull { it.month }
+        val next = Format.zdt(m.nextReport, z)
+
+        val card = ui.card(padDp = 20, topDp = 16)
+        val top = ui.horizontal()
+        top.addView(ui.badge(R.drawable.ic_send, p.primary, p.primarySoft, 48))
+        val tc = ui.vertical().apply { setPadding(ui.dp(14), 0, 0, 0) }
+        tc.addView(ui.caption("Další přehled odejde", p.faint))
+        tc.addView(ui.one("${next.dayOfMonth}. ${Words.monthGenitive(next.monthValue)} v 7:00", 24f, p.text, bold = true).apply { layoutParams = ui.lp(top = 2) })
+        top.addView(ui.weight(tc))
+        card.addView(top)
+        card.addView(View(this).apply { setBackgroundColor(p.outline); layoutParams = ui.lp(h = 1, top = 16, bottom = 4) })
+        fun line(icon: Int, fg: Int, text: String, color: Int = p.text) = ui.horizontal().apply {
+            layoutParams = ui.lp(top = 10)
+            addView(ui.icon(icon, fg, 20))
+            addView(ui.weight(ui.one(text, 14.5f, color).apply { setPadding(ui.dp(12), 0, 0, 0) }))
+        }
+        card.addView(line(R.drawable.ic_place, p.muted, Settings.EMPLOYER_EMAIL))
+        card.addView(line(R.drawable.ic_check, p.success, "Odešle se samo – nemusíte nic dělat"))
         for (r in waiting) {
-            col.addView(ui.text("Přehled za ${Words.monthAccusative(AccountantMail.monthOf(r.month))} zatím neodešel. ${Settings.plainError(r.lastError)}", 14.5f, p.warn).apply { layoutParams = ui.lp(top = 4) })
+            card.addView(line(R.drawable.ic_warning, p.warn, "Za ${Words.monthAccusative(AccountantMail.monthOf(r.month))} zatím neodešel", p.warn))
+            val why = Settings.plainError(r.lastError)
+            if (why.isNotBlank()) card.addView(ui.text(why, 13f, p.muted).apply { setPadding(ui.dp(32), ui.dp(2), 0, 0) })
         }
         if (lastSent != null) {
             val t = Format.zdt(lastSent.sentAt, z)
-            col.addView(ui.text("Přehled za ${Words.monthAccusative(AccountantMail.monthOf(lastSent.month))} odešel ${t.dayOfMonth}. ${t.monthValue}. v ${Format.time(lastSent.sentAt, z)}.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 4) })
+            card.addView(line(R.drawable.ic_send, p.muted,
+                "Za ${Words.monthAccusative(AccountantMail.monthOf(lastSent.month))} odešel ${t.dayOfMonth}. ${t.monthValue}. v ${Format.time(lastSent.sentAt, z)}", p.muted))
         }
-        val next = Format.zdt(m.nextReport, z)
-        col.addView(ui.text("Další odejde sám ${next.dayOfMonth}. ${Words.monthGenitive(next.monthValue)} v 7 ráno.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 4) })
-        row.addView(ui.weight(col))
-        card.addView(row)
-        return card
+        col.addView(card)
+
+        val what = ui.card(padDp = 20, topDp = 12)
+        what.addView(ui.caption("Co firma dostane", p.faint))
+        fun item(icon: Int, fg: Int, bg: Int, text: String) = ui.horizontal().apply {
+            layoutParams = ui.lp(top = 12)
+            addView(ui.badge(icon, fg, bg, 32))
+            addView(ui.weight(ui.one(text, 15f, p.text).apply { setPadding(ui.dp(12), 0, 0, 0) }))
+        }
+        what.addView(item(R.drawable.ic_check, p.success, p.successSoft, "Pracovní jízdy a kilometry"))
+        what.addView(item(R.drawable.ic_check, p.success, p.successSoft, "Odkud a kam se jelo"))
+        what.addView(item(R.drawable.ic_block, p.danger, p.dangerSoft, "Soukromé jízdy – nikdy"))
+        col.addView(what)
+
+        col.addView(flex())
+        val note = ui.horizontal().apply { gravity = Gravity.CENTER; layoutParams = ui.lp(top = 8) }
+        note.addView(ui.icon(R.drawable.ic_shield, p.faint, 18))
+        note.addView(ui.one("Soukromé jízdy zůstávají jen ve vašem telefonu", 13f, p.faint).apply { setPadding(ui.dp(8), 0, 0, 0) })
+        col.addView(note)
+        return root
+    }
+
+    // ------------------------------------------------------------------------------------ spodní lišta
+
+    private fun buildTabBar(): LinearLayout {
+        val p = ui.p
+        val wrap = ui.vertical().apply { setBackgroundColor(p.card) }
+        wrap.addView(View(this).apply { setBackgroundColor(p.outline); layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1) })
+        val row = ui.horizontal().apply { setPadding(0, ui.dp(8), 0, 0) }
+        for (tab in Tab.values()) {
+            val cell = ui.vertical().apply { gravity = Gravity.CENTER_HORIZONTAL; setPadding(0, ui.dp(2), 0, ui.dp(2)) }
+            val pill = FrameLayout(this).apply { layoutParams = LinearLayout.LayoutParams(ui.dp(60), ui.dp(32)) }
+            val icon = ui.icon(tab.icon, p.muted, 22)
+            pill.addView(icon, FrameLayout.LayoutParams(ui.dp(22), ui.dp(22), Gravity.CENTER))
+            val badge = ui.text("", 10.5f, 0xFFFFFFFF.toInt(), bold = true, lines = 1).apply {
+                gravity = Gravity.CENTER
+                background = ui.rounded(p.warnStrong, 9)
+                minWidth = ui.dp(18)
+                setPadding(ui.dp(5), 0, ui.dp(5), 0)
+                visibility = View.GONE
+            }
+            pill.addView(badge, FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ui.dp(18), Gravity.TOP or Gravity.END).apply { topMargin = 0; marginEnd = ui.dp(6) })
+            cell.addView(pill)
+            val label = ui.one(tab.label, 12.5f, p.muted, bold = true).apply { gravity = Gravity.CENTER; layoutParams = ui.lp(top = 4) }
+            cell.addView(label)
+            ui.pressable(cell, 18) {
+                when (tab) {
+                    Tab.HOME -> goTo("home")
+                    Tab.TRIPS -> goTo(keys.firstOrNull { it.startsWith("trips") } ?: "home")
+                    Tab.SEND -> goTo("send")
+                }
+            }
+            cell.contentDescription = tab.label
+            row.addView(cell, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { marginStart = ui.dp(4); marginEnd = ui.dp(4) })
+            tabs += TabViews(tab, pill, icon, label, badge)
+        }
+        wrap.addView(row)
+        return wrap
+    }
+
+    private fun paintTabs() {
+        val p = ui.p
+        val active = tabOf(pageKey)
+        val pending = last?.pending?.size ?: 0
+        for (t in tabs) {
+            val on = t.tab == active
+            t.pill.background = if (on) ui.rounded(p.primarySoft, 16) else null
+            t.icon.imageTintList = ColorStateList.valueOf(if (on) p.primary else p.muted)
+            t.label.setTextColor(if (on) p.text else p.muted)
+            val count = if (t.tab == Tab.HOME && !on) pending else 0
+            t.badge.visibility = if (count > 0) View.VISIBLE else View.GONE
+            t.badge.text = if (count > 9) "9+" else "$count"
+        }
     }
 
     // ------------------------------------------------------------------------------------ oprávnění

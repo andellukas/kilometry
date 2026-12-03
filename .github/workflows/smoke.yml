@@ -28,3 +28,10 @@ jobs:
           profile: pixel_6
           disable-animations: true
           script: bash scripts/smoke.sh
+      - name: Snímky obrazovky
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snimky-api${{ matrix.api }}
+          path: shots/
+          if-no-files-found: ignore
