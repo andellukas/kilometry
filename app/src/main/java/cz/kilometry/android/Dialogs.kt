@@ -112,7 +112,7 @@ class PlaceSheet(
         b.addView(ui.label(if (asAction) "Název akce" else "Název"))
         val name = ui.input(place.name, "třeba Hala Olomouc", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         b.addView(name)
-        b.addView(ui.label("Typ místa"))
+        if (!asAction) b.addView(ui.label("Typ místa"))
         val types = listOf(PlaceType.HOME, PlaceType.WORK, PlaceType.OTHER)
         val (grid, selected) = ui.choices(
             listOf(
@@ -122,8 +122,11 @@ class PlaceSheet(
             ),
             if (place.typeConfirmed) types.indexOf(place.type) else if (asAction) 1 else -1,
         )
-        b.addView(grid)
-        b.addView(ui.helper("Název uvidíte v knize jízd a dostane ho i firma v přehledu. Cesty domů a na akce jsou pracovní, cesty v okolí akce (krám, oběd) soukromé."))
+        // u pojmenování akce jen název – typ je jasný (akce), nic dalšího se neřeší
+        if (!asAction) {
+            b.addView(grid)
+            b.addView(ui.helper("Cesty domů a na akce jsou pracovní, cesty v okolí akce (krám, oběd) soukromé."))
+        }
         sheet.footer.addView(ui.button("Uložit") {
             if (asAction && name.text.isBlank()) { name.error = "Napište název akce"; return@button }
             val type = types.getOrNull(selected()) ?: PlaceType.UNKNOWN
