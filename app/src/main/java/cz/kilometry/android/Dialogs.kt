@@ -43,7 +43,7 @@ class TripSheet(
         val b = sheet.body
         b.addView(ui.text(Words.whenShort(trip), 15f, p.muted, bold = true).apply { layoutParams = ui.lp(top = 8) })
         val km = ui.horizontal().apply { gravity = Gravity.BOTTOM }
-        km.addView(ui.text(Format.km(trip.distanceM), 40f, p.text, bold = true).apply { includeFontPadding = false })
+        km.addView(ui.tabular(ui.text(Format.km(trip.distanceM), 44f, p.text)).apply { typeface = ui.condensed; includeFontPadding = false })
         km.addView(ui.text(" km", 18f, p.muted, bold = true).apply { setPadding(0, 0, 0, ui.dp(4)) })
         b.addView(km)
 
@@ -51,9 +51,9 @@ class TripSheet(
         val route = ui.card(p.field, padDp = 6, topDp = 16)
         fun stop(label: String, place: Place?) {
             val row = ui.horizontal().apply { setPadding(ui.dp(10), ui.dp(10), ui.dp(4), ui.dp(10)) }
-            row.addView(ui.badge(R.drawable.ic_place, p.primary, p.card, 38))
+            row.addView(ui.icon(R.drawable.ic_place, p.muted, 22).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = ui.dp(6) })
             val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
-            col.addView(ui.text(label, 13f, p.muted, bold = true))
+            col.addView(ui.caption(label))
             col.addView(ui.text(Notifications.placeLabel(place), 16f, p.text, bold = true, lines = 2))
             row.addView(ui.weight(col))
             if (place != null) row.addView(ui.iconButton(R.drawable.ic_edit, "Přejmenovat místo", p.primary) {
@@ -62,9 +62,9 @@ class TripSheet(
             })
             route.addView(row)
         }
-        stop("ODKUD", trip.startPlaceId?.let { places[it] })
+        stop("Odkud", trip.startPlaceId?.let { places[it] })
         route.addView(ui.divider(60))
-        stop("KAM", trip.endPlaceId?.let { places[it] })
+        stop("Kam", trip.endPlaceId?.let { places[it] })
         b.addView(route)
 
         val notes = ArrayList<String>()

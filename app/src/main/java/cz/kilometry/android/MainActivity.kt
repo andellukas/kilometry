@@ -435,7 +435,7 @@ class MainActivity : Activity() {
         fun stop(time: Long, place: Place?, filled: Boolean) = ui.horizontal().apply {
             addView(ui.tabular(ui.text(Format.time(time, z), 15f, p.muted, lines = 1)).apply {
                 typeface = ui.medium
-                layoutParams = LinearLayout.LayoutParams(ui.dp(44), ViewGroup.LayoutParams.WRAP_CONTENT)
+                minWidth = ui.dp(44)
             })
             addView(View(this@MainActivity).apply {
                 background = GradientDrawable().apply {
@@ -448,9 +448,13 @@ class MainActivity : Activity() {
             addView(ui.weight(ui.text(Notifications.placeLabel(place), 16f, p.text, bold = true, lines = 1)))
         }
         rows.addView(stop(t.startTime, t.startPlaceId?.let { places[it] }, false))
-        rows.addView(View(this).apply {
-            setBackgroundColor(p.text)
-            layoutParams = LinearLayout.LayoutParams(ui.dp(2), ui.dp(14)).apply { marginStart = ui.dp(44 + 2 + 4) }
+        rows.addView(ui.horizontal().apply {
+            // neviditelný čas stejné šířky → čára je vždy přesně pod tečkou, i při velkém písmu
+            addView(ui.tabular(ui.text("00:00", 15f, 0, lines = 1)).apply { typeface = ui.medium; minWidth = ui.dp(44); visibility = View.INVISIBLE; height = 0 })
+            addView(View(this@MainActivity).apply {
+                setBackgroundColor(p.text)
+                layoutParams = LinearLayout.LayoutParams(ui.dp(2), ui.dp(14)).apply { marginStart = ui.dp(6) }
+            })
         })
         rows.addView(stop(t.endTime, t.endPlaceId?.let { places[it] }, true))
         box.addView(ui.weight(rows, endDp = 10))
@@ -709,7 +713,7 @@ class MainActivity : Activity() {
         row.contentDescription = "${route(t, places)}, ${Format.km(t.distanceM)} kilometrů, $word"
         row.addView(ui.tabular(ui.text(Format.time(t.startTime, z), 15f, p.text, lines = 1)).apply {
             typeface = ui.medium
-            layoutParams = LinearLayout.LayoutParams(ui.dp(44), ViewGroup.LayoutParams.WRAP_CONTENT)
+            minWidth = ui.dp(44)
         })
         row.addView(View(this).apply {
             background = ui.rounded(barColor, 2)
