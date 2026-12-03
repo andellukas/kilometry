@@ -587,7 +587,7 @@ class MainActivity : Activity() {
         val (icon, fg, bg, word) = when (t.tripClass) {
             TripClass.WORK -> Quad(R.drawable.ic_work, p.primary, p.primarySoft, "Pracovní")
             TripClass.PRIVATE -> Quad(R.drawable.ic_home, p.muted, p.neutralSoft, "Soukromá")
-            TripClass.UNCLASSIFIED -> Quad(R.drawable.ic_help, p.warnStrong, p.warnSoft, "Čeká na odpověď")
+            TripClass.UNCLASSIFIED -> Quad(R.drawable.ic_help, p.warnStrong, p.warnSoft, "Potvrďte")
         }
         row.addView(ui.badge(icon, fg, bg, 40))
         val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }

@@ -42,7 +42,7 @@ ui_has "Jízdy v " && echo "OK: přejetí prstem na Jízdy" || echo "CHYBA: pře
 swipe_left; ui_has "2 / " && echo "OK: další plocha jízd" || echo "CHYBA: druhá plocha jízd"
 tap_exact "Odesílání"; sleep 2; check "plocha Odesílání"; shot 4-odesilani
 swipe_right; ui_has "Jízdy v " && echo "OK: přejetí prstem zpět" || echo "CHYBA: přejetí zpět"
-ui_has "Odkud a kam se jelo" && echo "OK: přejetí prstem na Odesílání" || echo "CHYBA: plocha Odesílání"
+sleep 1; ui_has "Odkud a kam se jelo" && echo "OK: plocha Odesílání" || { echo "CHYBA: plocha Odesílání"; dump | grep -o 'text="[^"]\+"' | head -20; }
 tap_exact "Jízdy"; sleep 2; ui_has "Jízdy v " && echo "OK: spodní lišta – Jízdy"
 tap_text "Stavba Slavkov → "; sleep 2; check "detail jízdy"; shot 5-detail-jizdy
 tap_desc "Přejmenovat místo"; sleep 2; check "místo"; shot 6-misto
