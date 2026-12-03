@@ -5,8 +5,8 @@ import java.time.YearMonth
 import java.time.ZoneId
 
 /**
- * Krátký e-mail pro účetní: jen součet pracovních km a přehled po dnech.
- * Píše se jménem firmy, dobře čitelný na mobilu. Neobsahuje žádná místa – jen dny a kilometry.
+ * Krátký e-mail pro účetní: součet pracovních km, přehled po dnech a názvy akcí, kam se jelo.
+ * Píše se jménem firmy, dobře čitelný na mobilu (i v Apple Mailu). Žádné trasy ani polohy, jen den, km a akce.
  */
 object AccountantMail {
 
@@ -20,17 +20,28 @@ object AccountantMail {
 
     private val WEEKDAYS = arrayOf("po", "út", "st", "čt", "pá", "so", "ne")
 
-    data class Day(val date: LocalDate, val meters: Double)
+    data class Day(val date: LocalDate, val meters: Double, val actions: List<String>)
 
-    fun days(month: YearMonth, zone: ZoneId, trips: List<Trip>): List<Day> =
+    /** Názvy pojmenovaných akcí (ne domov) navštívených daný den, bez duplicit, v pořadí. */
+    private fun actionsOf(trips: List<Trip>, places: Map<Long, Place>): List<String> {
+        val out = LinkedHashSet<String>()
+        for (t in trips) for (id in listOf(t.startPlaceId, t.endPlaceId)) {
+            val p = id?.let { places[it] } ?: continue
+            val n = p.name?.trim()
+            if (!n.isNullOrEmpty() && p.type != PlaceType.HOME) out += n
+        }
+        return out.toList()
+    }
+
+    fun days(month: YearMonth, zone: ZoneId, trips: List<Trip>, places: Map<Long, Place> = emptyMap()): List<Day> =
         trips.filter { it.tripClass == TripClass.WORK && !it.active }
             .groupBy { Format.zdt(it.startTime, zone).toLocalDate() }
             .filterKeys { YearMonth.from(it) == month }
-            .map { (d, ts) -> Day(d, ts.sumOf { it.distanceM }) }
+            .map { (d, ts) -> Day(d, ts.sumOf { it.distanceM }, actionsOf(ts, places)) }
             .sortedBy { it.date }
 
-    fun build(month: YearMonth, zone: ZoneId, employee: String, signature: String, trips: List<Trip>): ReportContent {
-        val days = days(month, zone, trips)
+    fun build(month: YearMonth, zone: ZoneId, employee: String, signature: String, trips: List<Trip>, places: Map<Long, Place> = emptyMap()): ReportContent {
+        val days = days(month, zone, trips, places)
         val total = days.sumOf { it.meters }
         val monthName = Format.MONTHS[month.monthValue - 1]
         val who = employee.trim().ifBlank { "Zaměstnanec" }
@@ -44,7 +55,10 @@ object AccountantMail {
         if (days.isEmpty()) t.append("V tomto měsíci nebyly žádné pracovní jízdy.\r\n")
         else {
             t.append("Přehled po dnech:\r\n")
-            for (d in days) t.append("${dayLabel(d.date)}  ${Format.km(d.meters)} km\r\n")
+            for (d in days) {
+                val akce = if (d.actions.isEmpty()) "" else "  ·  ${d.actions.joinToString(", ")}"
+                t.append("${dayLabel(d.date)}  ${Format.km(d.meters)} km$akce\r\n")
+            }
         }
         t.append("\r\nS pozdravem\r\n$signature\r\n(automaticky odesláno AI asistentem)\r\n")
 
@@ -63,8 +77,10 @@ object AccountantMail {
             h.append("<div style=\"font-size:14px;color:#5b6775;margin:0 0 4px\">Přehled po dnech</div>")
             h.append("<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" style=\"width:100%;border-collapse:collapse;font-size:16px\">")
             for (d in days) {
-                h.append("<tr><td style=\"padding:9px 4px;border-bottom:1px solid #e6e9ed\">${e(dayLabel(d.date))}</td>")
-                h.append("<td style=\"padding:9px 4px;border-bottom:1px solid #e6e9ed;text-align:right;white-space:nowrap;font-weight:600\">${Format.km(d.meters)} km</td></tr>")
+                val akce = if (d.actions.isEmpty()) ""
+                else "<div style=\"font-size:14px;color:#6b7684;margin-top:2px\">${e(d.actions.joinToString(", "))}</div>"
+                h.append("<tr><td style=\"padding:10px 4px;border-bottom:1px solid #e6e9ed;vertical-align:top\"><div style=\"font-weight:600\">${e(dayLabel(d.date))}</div>$akce</td>")
+                h.append("<td style=\"padding:10px 4px;border-bottom:1px solid #e6e9ed;text-align:right;white-space:nowrap;font-weight:600;vertical-align:top\">${Format.km(d.meters)} km</td></tr>")
             }
             h.append("<tr><td style=\"padding:10px 4px;font-weight:700\">Celkem</td>")
             h.append("<td style=\"padding:10px 4px;text-align:right;white-space:nowrap;font-weight:700\">${Format.km(total)} km</td></tr></table>")

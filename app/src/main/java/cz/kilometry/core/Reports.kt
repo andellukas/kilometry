@@ -84,7 +84,7 @@ class ReportQueue(
                     // e-mail pro účetní vzniká jen spolu s firemním přehledem – nikdy dodatečně za staré měsíce
                     val since = accountantFrom()
                     if (accountant().contains('@') && (since == null || !m.isBefore(since))) {
-                        val a = AccountantMail.build(m, z, store.get(Keys.EMPLOYEE).orEmpty(), signature(), store.tripsStartingBetween(from, to))
+                        val a = AccountantMail.build(m, z, store.get(Keys.EMPLOYEE).orEmpty(), signature(), store.tripsStartingBetween(from, to), store.places().associateBy { it.id })
                         val aKey = AccountantMail.key(m)
                         if (store.insertReport(rec.copy(month = aKey, subject = a.subject, text = a.text, html = a.html, csv = ""))) created += aKey
                     }
