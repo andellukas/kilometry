@@ -334,33 +334,34 @@ class MainActivity : Activity() {
     /** Bílá karta pro „co je teď potřeba“. */
     private fun actionCard(bg: Int = ui.p.card) = ui.card(bg, padDp = 18, topDp = 14)
 
+    /** Nastavení: průběh v proužcích a jen JEDEN aktuální krok s tlačítkem – nic víc. */
     private fun setupCard(m: Model): View {
         val p = ui.p
         val card = actionCard()
-        val left = m.steps.count { !it.second }
+        val total = m.steps.size
+        val done = m.steps.count { it.second }
+        val next = m.steps.firstOrNull { !it.second }?.first ?: return card
         val head = ui.horizontal()
-        head.addView(ui.weight(ui.one("Dokončete nastavení", 19f, p.text, bold = true), endDp = 8))
-        head.addView(ui.pill("Zbývá ${Words.steps(left)}", p.warn, p.warnSoft))
+        head.addView(ui.weight(ui.one("Dokončete nastavení", 19f, p.text, bold = true, minSp = 15f), endDp = 8))
+        head.addView(ui.pill("Krok ${done + 1} z $total", p.warn, p.warnSoft))
         card.addView(head)
-        card.addView(ui.text("Zabere to minutu. Pak už nemusíte nic dělat.", 14f, p.muted).apply { layoutParams = ui.lp(top = 2, bottom = 4) })
-        val next = m.steps.firstOrNull { !it.second }?.first
-        m.steps.forEachIndexed { i, (r, done) ->
-            val row = ui.horizontal().apply { layoutParams = ui.lp(top = 8); gravity = Gravity.TOP }
-            row.addView(
-                if (done) ui.badge(R.drawable.ic_check, p.success, p.successSoft, 30)
-                else ui.text("${i + 1}", 14f, if (r == next) p.onPrimary else p.muted, bold = true).apply {
-                    gravity = Gravity.CENTER
-                    background = ui.oval(if (r == next) p.primary else p.neutralSoft)
-                    layoutParams = LinearLayout.LayoutParams(ui.dp(30), ui.dp(30))
-                }
-            )
-            val col = ui.vertical().apply { setPadding(ui.dp(12), ui.dp(4), 0, 0) }
-            col.addView(ui.one(r.title, 15.5f, if (done) p.muted else p.text, bold = r == next))
-            if (r == next) col.addView(ui.text(r.text, 13.5f, p.muted).apply { layoutParams = ui.lp(top = 1) })
-            row.addView(ui.weight(col))
-            card.addView(row)
-        }
-        if (next != null) card.addView(ui.button(next.action) { fix(next) }.apply { layoutParams = ui.lp(top = 14) })
+        val bars = ui.horizontal().apply { layoutParams = ui.lp(top = 12) }
+        for (i in 0 until total) bars.addView(View(this).apply {
+            background = ui.rounded(if (i < done) p.success else if (i == done) p.primary else p.neutralSoft, 3)
+        }, LinearLayout.LayoutParams(0, ui.dp(6), 1f).apply { if (i < total - 1) marginEnd = ui.dp(6) })
+        card.addView(bars)
+        val row = ui.horizontal().apply { gravity = Gravity.TOP; layoutParams = ui.lp(top = 16) }
+        row.addView(ui.badge(when (next) {
+            Requirement.NOTIFICATIONS -> R.drawable.ic_help
+            Requirement.BATTERY -> R.drawable.ic_shield
+            else -> R.drawable.ic_place
+        }, p.primary, p.primarySoft, 40))
+        val col = ui.vertical().apply { setPadding(ui.dp(12), 0, 0, 0) }
+        col.addView(ui.one(next.title, 17f, p.text, bold = true))
+        col.addView(ui.text(next.text, 14f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        row.addView(ui.weight(col))
+        card.addView(row)
+        card.addView(ui.button(next.action) { fix(next) }.apply { layoutParams = ui.lp(top = 16) })
         return card
     }
 

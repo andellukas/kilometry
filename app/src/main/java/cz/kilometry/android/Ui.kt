@@ -297,6 +297,10 @@ class Sheet(private val a: Activity, val ui: Ui, title: String?, private val ful
             if (title != null) root.addView(ui.text(title, 20f, p.text, bold = true).apply { setPadding(ui.dp(22), ui.dp(10), ui.dp(22), ui.dp(4)) })
         }
         val scroll = ScrollView(a).apply { addView(body); isVerticalScrollBarEnabled = false }
+        // po otevření nesmí nic samo skočit do políčka a vyvolat klávesnici
+        body.isFocusableInTouchMode = true
+        body.descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        body.requestFocus()
         root.addView(scroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, if (full) 0 else ViewGroup.LayoutParams.WRAP_CONTENT, if (full) 1f else 0f))
         root.addView(footer)
         dialog.setContentView(root)

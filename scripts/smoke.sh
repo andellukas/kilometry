@@ -51,7 +51,9 @@ adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 ui_has "Byla to pracovní jízda" && echo "OK: tlačítko zpět vede na Přehled"
 tap_desc "Nastavení"; sleep 2; check "nastavení"; shot 7-nastaveni
+adb shell dumpsys input_method | grep -q "mInputShown=true" && echo "CHYBA: v Nastavení samo vyskočila klávesnice" || echo "OK: Nastavení bez klávesnice"
 adb shell input keyevent KEYCODE_BACK; sleep 1
+ui_has "Vaše jméno" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 tap_exact "Pracovní"; sleep 1; ui_has "Uloženo jako pracovní" && echo "OK: potvrzení po klepnutí"; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
 sleep 5
 tap_exact "Soukromá"; sleep 3; check "vše vyřízeno"; shot 8b-vse-hotovo
