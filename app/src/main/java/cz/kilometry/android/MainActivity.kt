@@ -364,9 +364,9 @@ class MainActivity : Activity() {
         val (label, dot) = when {
             !m.setupDone -> "Ještě nastavit" to 0xFFFBBF24.toInt()
             !m.gpsOn -> "Poloha v telefonu je vypnutá" to 0xFFF97066.toInt()
-            m.state == TripDetector.State.RECORDING -> "Jedete – jízda se zapisuje" to p.live
-            m.state == TripDetector.State.PAUSED -> "Stojíte – jízda pokračuje" to 0xFFFBBF24.toInt()
-            m.state == TripDetector.State.PROBING -> "Zjišťuji, jestli jedete" to p.live
+            m.state == TripDetector.State.RECORDING -> "Jedeš – jízda se zapisuje" to p.live
+            m.state == TripDetector.State.PAUSED -> "Stojíš – jízda pokračuje" to 0xFFFBBF24.toInt()
+            m.state == TripDetector.State.PROBING -> "Zjišťuji, jestli jedeš" to p.live
             m.state == null -> "Spouštím…" to 0xFFFBBF24.toInt()
             else -> "Vše funguje" to p.live
         }
@@ -426,11 +426,11 @@ class MainActivity : Activity() {
     private fun liveCard(m: Model): View {
         val p = ui.p
         val card = actionCard()
-        card.addView(kicker(if (m.state == TripDetector.State.PAUSED) "Stojíte" else "Právě jedete"))
+        card.addView(kicker(if (m.state == TripDetector.State.PAUSED) "Stojíš" else "Právě jedeš"))
         val row = ui.horizontal().apply { layoutParams = ui.lp(top = 4) }
         val col = ui.vertical()
         col.addView(ui.one("Jízda se zapisuje sama", 21f, p.text, bold = true))
-        col.addView(ui.one("Věnujte se řízení.", 15f, p.muted).apply { layoutParams = ui.lp(top = 2) })
+        col.addView(ui.one("Věnuj se řízení.", 15f, p.muted).apply { layoutParams = ui.lp(top = 2) })
         row.addView(ui.weight(col, endDp = 10))
         row.addView(ui.tabular(ui.text(Format.km(m.currentKm), 30f, p.text, lines = 1)).apply { typeface = ui.condensed })
         row.addView(ui.text(" km", 15f, p.muted, lines = 1).apply { typeface = ui.medium })
@@ -563,7 +563,7 @@ class MainActivity : Activity() {
         val block = routeBlock(t, m.places).apply { layoutParams = ui.lp(top = 14) }
         block.background = ui.rounded(p.field, 12)
         card.addView(block)
-        card.addView(ui.text("Název uvidíte v knize jízd a dostane ho i firma v přehledu.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 10); setPadding(ui.dp(2), 0, 0, 0) })
+        card.addView(ui.text("Název uvidíš v knize jízd a dostane ho i firma v přehledu.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 10); setPadding(ui.dp(2), 0, 0, 0) })
         val buttons = ui.horizontal().apply { layoutParams = ui.lp(top = 14) }
         buttons.addView(ui.weight(ui.button("Pojmenovat", Btn.PRIMARY, R.drawable.ic_edit) {
             PlaceSheet(this, ui, place, asAction = true) { load() }.show()
@@ -582,7 +582,7 @@ class MainActivity : Activity() {
         val card = actionCard()
         card.addView(kicker("Poslední krok", color = p.accentText))
         card.addView(ui.one("Uložte si domov", 22f, p.text, bold = true).apply { layoutParams = ui.lp(top = 4) })
-        card.addView(ui.text("Až budete doma, klepněte na tlačítko. Cesty domů a ze stavby se pak počítají samy.", 15f, p.muted).apply { layoutParams = ui.lp(top = 4) })
+        card.addView(ui.text("Až budeš doma, klepni na tlačítko. Cesty domů a ze stavby se pak počítají samy.", 15f, p.muted).apply { layoutParams = ui.lp(top = 4) })
         lateinit var btn: TextView
         btn = ui.button("Jsem teď doma – uložit", Btn.PRIMARY, R.drawable.ic_home) {
             btn.text = "Zjišťuji polohu…"
@@ -593,7 +593,7 @@ class MainActivity : Activity() {
                     btn.text = "Domov uložen"
                 } else {
                     btn.isEnabled = true
-                    btn.text = "Nepodařilo se – zkuste venku"
+                    btn.text = "Nepodařilo se – zkus venku"
                 }
             }
         }.apply { layoutParams = ui.lp(top = 16) }
@@ -667,7 +667,7 @@ class MainActivity : Activity() {
             col.addView(header(Format.monthName(m.summary.month).replaceFirstChar { it.uppercase() }, title))
             col.addView(flex())
             col.addView(ui.one("Zatím žádné jízdy", 22f, p.text, bold = true).apply { gravity = Gravity.CENTER })
-            col.addView(ui.text("Až pojedete autem, jízda se tu objeví sama.\nNemusíte nic zapínat.", 15.5f, p.muted).apply { gravity = Gravity.CENTER; layoutParams = ui.lp(top = 6) })
+            col.addView(ui.text("Až pojedeš autem, jízda se tu objeví sama.\nNemusíš nic zapínat.", 15.5f, p.muted).apply { gravity = Gravity.CENTER; layoutParams = ui.lp(top = 6) })
             col.addView(flex())
             return listOf(root)
         }
@@ -738,7 +738,7 @@ class MainActivity : Activity() {
             layoutParams = LinearLayout.LayoutParams(ui.dp(if (k == i) 18 else 6), ui.dp(6)).apply { marginStart = ui.dp(3); marginEnd = ui.dp(3) }
         })
         box.addView(dots)
-        box.addView(ui.one(if (i < n - 1) "Starší jízdy – přejeďte prstem doleva" else "Novější jízdy – přejeďte prstem doprava", 13.5f, p.muted).apply {
+        box.addView(ui.one(if (i < n - 1) "Starší jízdy – přejeď prstem doleva" else "Novější jízdy – přejeď prstem doprava", 13.5f, p.muted).apply {
             gravity = Gravity.CENTER; layoutParams = ui.lp(top = 8)
         })
         return box
@@ -813,7 +813,7 @@ class MainActivity : Activity() {
         val accStart = Settings.accountantStart()
         val trial = accStart != null && accStart.isAfter(LocalDate.now())
         if (trial) {
-            // zkušební provoz: zatím jen firma, s jasnou informací, odkdy začne chodit účetní
+            // zkušební provoz: zatím jen firma, s jasnou informací, odkdy začne chodit souhrn pro Jarina
             card.addView(line(R.drawable.ic_mail, p.muted, Settings.DISPLAY_EMAIL))
             val note = ui.vertical().apply {
                 background = ui.rounded(p.field, 10)
@@ -821,14 +821,14 @@ class MainActivity : Activity() {
                 layoutParams = ui.lp(top = 10).apply { leftMargin = ui.dp(34) }
             }
             note.addView(ui.one("Zatím zkušební provoz", 13.5f, p.text, bold = true))
-            note.addView(ui.text("Souhrn pro pana Jarolímka (účetní) začne chodit sám až ${accStart!!.dayOfMonth}. ${Words.monthGenitive(accStart.monthValue)} ${accStart.year}.", 14f, p.muted).apply { layoutParams = ui.lp(top = 3) })
+            note.addView(ui.text("Souhrn pro Jarina začne chodit sám až ${accStart!!.dayOfMonth}. ${Words.monthGenitive(accStart.monthValue)} ${accStart.year}.", 14f, p.muted).apply { layoutParams = ui.lp(top = 3) })
             card.addView(note)
         } else {
-            // ostrý provoz: účetní (p. Jarolímek) a viditelná kopie na firmu
+            // ostrý provoz: Jarin a viditelná kopie na firmu
             card.addView(line(R.drawable.ic_mail, p.muted, Settings.ACCOUNTANT_EMAIL))
             card.addView(ui.one("${Settings.DISPLAY_EMAIL}  (kopie)", 14.5f, p.muted).apply { setPadding(ui.dp(34), ui.dp(3), 0, 0) })
         }
-        card.addView(line(R.drawable.ic_check, p.success, "Odešle se samo – nemusíte nic dělat"))
+        card.addView(line(R.drawable.ic_check, p.success, "Odešle se samo – nemusíš nic dělat"))
         for (r in waiting) {
             card.addView(line(R.drawable.ic_warning, p.accentText, "Za ${Words.monthAccusative(AccountantMail.monthOf(r.month))} zatím neodešel", p.accentText))
             val why = Settings.plainError(r.lastError)

@@ -61,7 +61,7 @@ class TrackingService : Service(), Engine.Platform {
                 if (fromBackground) {
                     Notifications.alert(
                         c, Notifications.ID_ALERT_TRACKING, "Jízdy se nezapisují",
-                        "Otevřete aplikaci Pracovní km a dokončete nastavení.",
+                        "Otevři aplikaci Pracovní km a dokonči nastavení.",
                     )
                 }
                 return
@@ -71,7 +71,7 @@ class TrackingService : Service(), Engine.Platform {
             } catch (e: Exception) {
                 Notifications.alert(
                     c, Notifications.ID_ALERT_TRACKING, "Jízdy se nezapisují",
-                    "Otevřete aplikaci Pracovní km – tím se zase zapne.",
+                    "Otevři aplikaci Pracovní km – tím se zase zapne.",
                 )
             }
         }
@@ -180,7 +180,7 @@ class TrackingService : Service(), Engine.Platform {
     } catch (e: Exception) {
         Notifications.alert(
             this, Notifications.ID_ALERT_TRACKING, "Jízdy se nezapisují",
-            "Otevřete aplikaci Pracovní km a dokončete nastavení.",
+            "Otevři aplikaci Pracovní km a dokonči nastavení.",
         )
         false
     }
@@ -372,17 +372,17 @@ class TrackingService : Service(), Engine.Platform {
     }
 
     private fun statusText(): Pair<String, String> {
-        if (!Health.gpsEnabled(this)) return "Poloha v telefonu je vypnutá" to "Zapněte ji, jinak se jízdy nezapisují"
+        if (!Health.gpsEnabled(this)) return "Poloha v telefonu je vypnutá" to "Zapni ji, jinak se jízdy nezapisují"
         return when (engine.detector.state) {
-            TripDetector.State.RECORDING -> "Jedete" to "Zatím ${Format.km(engine.currentDistanceM)} km"
-            TripDetector.State.PAUSED -> "Stojíte – jízda pokračuje" to "Zatím ${Format.km(engine.currentDistanceM)} km. Až se rozjedete, jízda pojede dál."
-            TripDetector.State.PROBING -> if (engine.isPaused) "Stojíte – jízda pokračuje" to "Zatím ${Format.km(engine.currentDistanceM)} km"
-                else "Pracovní km" to "Zjišťuji, jestli jedete autem…"
+            TripDetector.State.RECORDING -> "Jedeš" to "Zatím ${Format.km(engine.currentDistanceM)} km"
+            TripDetector.State.PAUSED -> "Stojíš – jízda pokračuje" to "Zatím ${Format.km(engine.currentDistanceM)} km. Až se rozjedeš, jízda pojede dál."
+            TripDetector.State.PROBING -> if (engine.isPaused) "Stojíš – jízda pokračuje" to "Zatím ${Format.km(engine.currentDistanceM)} km"
+                else "Pracovní km" to "Zjišťuji, jestli jedeš autem…"
             TripDetector.State.IDLE -> {
                 val z = ZoneId.systemDefault()
                 val s = MonthSummary.of(app.store, YearMonth.now(z), z)
                 val pending = s.pending.size
-                "Pracovní km: ${Format.km(s.workM)} km" to (if (pending > 0) "U $pending ${if (pending == 1) "jízdy" else "jízd"} čekáme na vaši odpověď"
+                "Pracovní km: ${Format.km(s.workM)} km" to (if (pending > 0) "U $pending ${if (pending == 1) "jízdy" else "jízd"} čekáme na tvou odpověď"
                     else "Vše funguje, jízdy se zapisují samy")
             }
         }
