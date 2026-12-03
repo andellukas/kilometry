@@ -80,8 +80,12 @@ adb shell cmd uimode night yes 2>/dev/null; sleep 3; adb shell am force-stop $PK
 adb shell cmd uimode night no 2>/dev/null
 # malý telefon (360 × 640 dp) – vše se musí vejít bez posouvání
 adb shell wm size 720x1280; adb shell wm density 320; sleep 3
-adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "malý displej"; shot 10-maly-prehled
-adb shell am broadcast -n $PKG/cz.kilometry.android.DemoReceiver >/dev/null; sleep 3; shot 10b-maly-potvrzeni
+# čistý stav, ať je zaručená jízda k potvrzení (jinak zbydou data z dřívějších kroků)
+adb shell pm clear $PKG >/dev/null; grant
+adb shell settings put secure location_mode 3 >/dev/null 2>&1
+adb shell am broadcast -n $PKG/cz.kilometry.android.DemoReceiver >/dev/null; sleep 2
+adb shell am start -W -n $ACT; sleep 6; check "malý displej"; shot 10-maly-prehled
+shot 10b-maly-potvrzeni
 ui_has "Soukromá" && echo "OK: malý displej – tlačítka odpovědi viditelná" || echo "CHYBA: malý displej – tlačítka se nevešla"
 swipe_left; ui_has "Jízdy v " && echo "OK: malý displej – přejetí prstem" || echo "CHYBA: malý displej – přejetí"; shot 11-maly-jizdy
 swipe_left; shot 12-maly-odesilani

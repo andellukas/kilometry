@@ -265,7 +265,18 @@ class MainActivity : Activity() {
         val row = ui.horizontal().apply { layoutParams = ui.lp(top = 6) }
         val col = ui.vertical()
         col.addView(ui.caption(over))
-        col.addView(ui.one(title, 29f, p.text, bold = true, minSp = 14f).apply { layoutParams = ui.lp(top = 0) })
+        // velikost podle délky (automatické zmenšování se ve váženém řádku nechová spolehlivě);
+        // dlouhé přání k narozeninám se vejde na jeden řádek v úzkém řezu písma
+        val (tsize, cond) = when {
+            title.length <= 16 -> 29f to false
+            title.length <= 26 -> 23f to false
+            title.length <= 36 -> 19f to true
+            else -> 15f to true
+        }
+        col.addView(ui.text(title, tsize, p.text, bold = true, lines = 1).apply {
+            if (cond) typeface = ui.condensed
+            layoutParams = ui.lp(top = 0)
+        })
         row.addView(ui.weight(col, endDp = 12))
         if (right != null) row.addView(right)
         return row
