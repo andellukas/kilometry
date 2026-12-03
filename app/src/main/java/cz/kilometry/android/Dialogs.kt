@@ -54,7 +54,7 @@ class TripSheet(
             row.addView(ui.icon(R.drawable.ic_place, p.muted, 22).apply { (layoutParams as LinearLayout.LayoutParams).marginStart = ui.dp(6) })
             val col = ui.vertical().apply { setPadding(ui.dp(12), 0, ui.dp(8), 0) }
             col.addView(ui.caption(label))
-            col.addView(ui.text(Notifications.placeLabel(place), 16f, p.text, bold = true, lines = 2))
+            col.addView(ui.text(Notifications.placeLabel(place, places.values), 16f, p.text, bold = true, lines = 2))
             row.addView(ui.weight(col))
             if (place != null) row.addView(ui.iconButton(R.drawable.ic_edit, "Přejmenovat místo", p.primary) {
                 sheet.dismiss()
@@ -97,32 +97,44 @@ class TripSheet(
 }
 
 /** Pojmenování místa a určení, co to je (domov, práce, ubytování). */
-class PlaceSheet(private val a: Activity, private val ui: Ui, private val place: Place, private val onDone: () -> Unit) {
+class PlaceSheet(
+    private val a: Activity,
+    private val ui: Ui,
+    private val place: Place,
+    /** true = otevřeno z výzvy „Pojmenujte akci“: rovnou psaní názvu, předvybraná Akce */
+    private val asAction: Boolean = false,
+    private val onDone: () -> Unit,
+) {
     fun show() {
         val p = ui.p
-        val sheet = Sheet(a, ui, "Co je to za místo?")
+        val sheet = Sheet(a, ui, if (asAction) "Jak se jmenuje akce?" else "Co je to za místo?")
         val b = sheet.body
-        b.addView(ui.label("Název"))
-        val name = ui.input(place.name, "třeba Stavba Olomouc", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
+        b.addView(ui.label(if (asAction) "Název akce" else "Název"))
+        val name = ui.input(place.name, "třeba Hala Olomouc", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES)
         b.addView(name)
         b.addView(ui.label("Typ místa"))
         val types = listOf(PlaceType.HOME, PlaceType.WORK, PlaceType.OTHER)
         val (grid, selected) = ui.choices(
             listOf(
                 R.drawable.ic_home to "Domov",
-                R.drawable.ic_work to "Stavba",
+                R.drawable.ic_work to "Akce",
                 R.drawable.ic_place to "Jiné",
             ),
-            if (place.typeConfirmed) types.indexOf(place.type) else -1,
+            if (place.typeConfirmed) types.indexOf(place.type) else if (asAction) 1 else -1,
         )
         b.addView(grid)
-        b.addView(ui.helper("Cesty mezi domovem a stavbou nebo mezi dvěma stavbami jsou pracovní. Cesty v okolí jednoho místa (krám, oběd) jsou soukromé."))
+        b.addView(ui.helper("Název uvidíte v knize jízd a dostane ho i firma v přehledu. Cesty domů a na akce jsou pracovní, cesty v okolí akce (krám, oběd) soukromé."))
         sheet.footer.addView(ui.button("Uložit") {
+            if (asAction && name.text.isBlank()) { name.error = "Napište název akce"; return@button }
             val type = types.getOrNull(selected()) ?: PlaceType.UNKNOWN
             App.get(a).updatePlace(place.id, name.text.toString(), type)
             sheet.dismiss()
             onDone()
         })
+        if (asAction) {
+            sheet.dialog.window?.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            name.requestFocus()
+        }
         sheet.show()
     }
 }

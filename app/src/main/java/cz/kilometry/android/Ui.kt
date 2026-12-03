@@ -50,8 +50,8 @@ class Palette(c: Context) {
     val accent = pick(0xFFF05A22, 0xFFFF6B35)
     val accentText = pick(0xFFC2410C, 0xFFFF8A5C)
     val accentSoft = pick(0xFFFCEADF, 0xFF33200F)
-    val hero = pick(0xFF17181B, 0xFF1B1C20)
-    val heroCell = pick(0xFF26282D, 0xFF2A2B30)
+    val hero = pick(0xFF17181B, 0xFF222327)
+    val heroCell = pick(0xFF2A2C31, 0xFF33343A)
     val heroText = 0xFFF4F2ED.toInt()
     val heroMuted = 0xFF9C978E.toInt()
     val heroLine = 0x1FFFFFFF

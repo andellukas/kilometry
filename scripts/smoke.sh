@@ -45,19 +45,24 @@ tap_exact "Odesílání"; sleep 2; check "plocha Odesílání"; shot 4-odesilani
 ui_has "Odkud a kam se jelo" && echo "OK: plocha Odesílání" || echo "CHYBA: plocha Odesílání"
 swipe_right; ui_has "Jízdy v " && echo "OK: přejetí prstem zpět" || echo "CHYBA: přejetí zpět"
 tap_exact "Jízdy"; sleep 2; ui_has "Jízdy v " && echo "OK: spodní lišta – Jízdy"
-tap_text "Stavba Slavkov → "; sleep 2; check "detail jízdy"; shot 5-detail-jizdy
+tap_text "Stavba Slavkov"; sleep 2; check "detail jízdy"; shot 5-detail-jizdy
 tap_desc "Přejmenovat místo"; sleep 2; check "místo"; shot 6-misto
 adb shell input keyevent KEYCODE_BACK; sleep 1
 adb shell input keyevent KEYCODE_BACK; sleep 1
 ui_has "Byla to pracovní jízda" && echo "OK: tlačítko zpět vede na Přehled"
+ui_has "Dobr" && echo "OK: pozdrav"
 tap_desc "Nastavení"; sleep 2; check "nastavení"; shot 7-nastaveni
 adb shell dumpsys input_method | grep -q "mInputShown=true" && echo "CHYBA: v Nastavení samo vyskočila klávesnice" || echo "OK: Nastavení bez klávesnice"
 adb shell input keyevent KEYCODE_BACK; sleep 1
 ui_has "Vaše jméno" && { adb shell input keyevent KEYCODE_BACK; sleep 1; }
 tap_exact "Pracovní"; sleep 1; ui_has "Uloženo jako pracovní" && echo "OK: potvrzení po klepnutí"; check "zařazení jedním klepnutím"; shot 8-po-zarazeni
 sleep 5
-tap_exact "Soukromá"; sleep 3; check "vše vyřízeno"; shot 8b-vse-hotovo
-ui_has "Vše je hotovo" && echo "OK: po odpovědích karta Vše je hotovo"
+tap_exact "Soukromá"; sleep 6; check "výzva k pojmenování"; shot 8b-pojmenovat
+ui_has "Jak se jmenuje tahle akce" && echo "OK: výzva Pojmenujte akci" || echo "CHYBA: výzva k pojmenování akce chybí"
+tap_exact "Pojmenovat"; sleep 2; shot 8c-nazev-akce; check "název akce"
+adb shell input text "Hala%sBrno"; sleep 1; tap_exact "Uložit"; sleep 3
+ui_has "Hala Brno" && echo "OK: akce pojmenována a je vidět" || echo "CHYBA: název akce se neukázal"
+ui_has "Vše je hotovo" && echo "OK: po odpovědích karta Vše je hotovo"; shot 8d-vse-hotovo
 adb shell cmd uimode night yes 2>/dev/null; sleep 3; adb shell am force-stop $PKG; adb shell am start -W -n $ACT; sleep 6; check "tmavý režim"; shot 9-tmavy
 adb shell cmd uimode night no 2>/dev/null
 # malý telefon (360 × 640 dp) – vše se musí vejít bez posouvání

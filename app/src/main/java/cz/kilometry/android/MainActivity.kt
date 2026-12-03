@@ -78,6 +78,9 @@ class MainActivity : Activity() {
         val homeSet: Boolean,
         val state: TripDetector.State?,
         val currentKm: Double,
+        val employee: String,
+        /** nepojmenované místo, kam vedla pracovní jízda – zeptáme se na název akce */
+        val toName: Pair<Place, Trip>?,
     ) {
         val setupDone get() = steps.all { it.second }
         val driving get() = state == TripDetector.State.RECORDING || state == TripDetector.State.PAUSED
@@ -179,12 +182,17 @@ class MainActivity : Activity() {
                 .filter { YearMonth.from(Instant.ofEpochMilli(it.startTime).atZone(z)).toString() !in frozen }
                 .sortedByDescending { it.startTime }
             val svc = TrackingService.instance
+            val allPlaces = store.places().associateBy { it.id }
+            val toName = summary.trips.asSequence().filter { it.tripClass == TripClass.WORK }.mapNotNull { t ->
+                listOfNotNull(t.endPlaceId, t.startPlaceId).map { allPlaces[it] }.firstOrNull { Notifications.needsName(it) }?.let { it to t }
+            }.firstOrNull()
             val m = Model(
                 summary, pending, store.places().associateBy { it.id }, store.reports(),
                 ReportSchedule.nextRun(Instant.ofEpochMilli(now).atZone(z)).toInstant().toEpochMilli(),
                 Health.setupSteps(this), Health.gpsEnabled(this), Health.emailMissing(this),
                 store.places().any { it.type == cz.kilometry.core.PlaceType.HOME && it.typeConfirmed },
                 svc?.engine?.detector?.state, svc?.engine?.currentDistanceM ?: 0.0,
+                store.get(cz.kilometry.core.Keys.EMPLOYEE) ?: Settings.DEFAULT_EMPLOYEE, toName,
             )
             runOnUiThread { if (!isFinishing) render(m) }
         }
@@ -268,15 +276,16 @@ class MainActivity : Activity() {
         val (root, col) = page()
         // malý displej: menší tachometr a odkaz na odesílání jen když není nic jiného na práci
         val compact = pageHeightDp() < 640
-        col.addView(header(Words.today(LocalDate.now()), "Pracovní km",
+        col.addView(header(Words.today(LocalDate.now()), Words.greeting(m.employee),
             ui.iconButton(R.drawable.ic_settings, "Nastavení", ui.p.muted) { SettingsSheet(this, ui) { load() }.show() }))
-        col.addView(hero(m, compact))
-        val calm = m.setupDone && m.gpsOn && !m.driving && m.pending.isEmpty() && m.homeSet
+        col.addView(hero(m, compact, roomy = pageHeightDp() > 700))
+        val calm = m.setupDone && m.gpsOn && !m.driving && m.pending.isEmpty() && m.homeSet && m.toName == null
         val (key, action) = when {
             !m.setupDone -> "setup${m.steps.count { it.second }}" to setupCard(m)
             !m.gpsOn -> "gps" to gpsCard()
             m.driving -> "live" to liveCard(m)
             m.pending.isNotEmpty() -> "trip${m.pending.first().id}" to pendingCard(m)
+            m.toName != null -> "name${m.toName.first.id}" to nameCard(m, m.toName.first, m.toName.second)
             !m.homeSet -> "home" to homeCard()
             else -> "done" to doneCard(m, showLast = !compact)
         }
@@ -297,12 +306,13 @@ class MainActivity : Activity() {
      * Tachometr: kilometry jako na počítadle v autě – číslice v okénkách, desetiny v oranžovém
      * okénku, úvodní nuly ztlumené. Podpisový prvek aplikace.
      */
-    private fun hero(m: Model, compact: Boolean): View {
+    private fun hero(m: Model, compact: Boolean, roomy: Boolean): View {
         val p = ui.p
         val s = m.summary
+        val vpad = if (compact) 14 else if (roomy) 22 else 18
         val card = ui.vertical().apply {
-            background = ui.rounded(p.hero, 18)
-            setPadding(ui.dp(20), ui.dp(if (compact) 14 else 18), ui.dp(20), ui.dp(if (compact) 14 else 18))
+            background = ui.rounded(p.hero, 18, if (p.dark) p.outline else null)
+            setPadding(ui.dp(20), ui.dp(vpad), ui.dp(20), ui.dp(vpad))
             layoutParams = ui.lp(top = 14)
         }
         val top = ui.horizontal()
@@ -313,12 +323,12 @@ class MainActivity : Activity() {
         val tenths = Math.round(s.workM / 100.0)
         val whole = (tenths / 10).toString().padStart(4, '0')
         val firstSig = whole.indexOfFirst { it != '0' }.let { if (it < 0) whole.length - 1 else it }
-        val cellW = if (compact) 34 else 40
-        val cellH = if (compact) 48 else 58
-        val digitSp = if (compact) 36f else 44f
+        val cellW = if (compact) 34 else if (roomy) 46 else 40
+        val cellH = if (compact) 48 else if (roomy) 68 else 58
+        val digitSp = if (compact) 36f else if (roomy) 52f else 44f
         val odo = ui.horizontal().apply {
             gravity = Gravity.BOTTOM
-            layoutParams = ui.lp(top = if (compact) 10 else 14)
+            layoutParams = ui.lp(top = if (compact) 10 else if (roomy) 18 else 14)
             contentDescription = "${Format.km(s.workM)} kilometrů pracovně"
         }
         fun cell(ch: Char, bg: Int, fg: Int, gapDp: Int) = ui.tabular(ui.text(ch.toString(), digitSp, fg, lines = 1)).apply {
@@ -332,8 +342,8 @@ class MainActivity : Activity() {
         whole.forEachIndexed { i, ch ->
             odo.addView(cell(ch, p.heroCell, if (i < firstSig) 0x47F4F2ED else p.heroText, if (i == whole.length - 1) 10 else 4))
         }
-        odo.addView(cell(('0' + (tenths % 10).toInt()), p.accent, 0xFFFFFFFF.toInt(), 0))
-        odo.addView(ui.text("km", if (compact) 17f else 19f, p.heroMuted, lines = 1).apply {
+        odo.addView(cell(('0' + (tenths % 10).toInt()), p.heroText, p.hero, 0))
+        odo.addView(ui.text("km", if (compact) 17f else if (roomy) 21f else 19f, p.heroMuted, lines = 1).apply {
             typeface = ui.semibold
             setPadding(ui.dp(10), 0, 0, ui.dp(2))
         })
@@ -348,7 +358,7 @@ class MainActivity : Activity() {
             m.state == null -> "Spouštím…" to 0xFFFBBF24.toInt()
             else -> "Vše funguje" to p.live
         }
-        val status = ui.horizontal().apply { layoutParams = ui.lp(top = if (compact) 12 else 16) }
+        val status = ui.horizontal().apply { layoutParams = ui.lp(top = if (compact) 12 else if (roomy) 20 else 16) }
         val d = View(this).apply {
             background = ui.oval(dot)
             layoutParams = LinearLayout.LayoutParams(ui.dp(8), ui.dp(8)).apply { marginEnd = ui.dp(10) }
@@ -445,7 +455,7 @@ class MainActivity : Activity() {
                 }
                 layoutParams = LinearLayout.LayoutParams(ui.dp(10), ui.dp(10)).apply { marginStart = ui.dp(8); marginEnd = ui.dp(12) }
             })
-            addView(ui.weight(ui.text(Notifications.placeLabel(place), 16f, p.text, bold = true, lines = 1)))
+            addView(ui.weight(ui.text(Notifications.placeLabel(place, places.values), 16f, p.text, bold = true, lines = 1)))
         }
         rows.addView(stop(t.startTime, t.startPlaceId?.let { places[it] }, false))
         rows.addView(ui.horizontal().apply {
@@ -532,6 +542,29 @@ class MainActivity : Activity() {
         snack.postDelayed(hideSnack, 4_500)
     }
 
+    /** Výzva k pojmenování akce: jedno místo, jedno klepnutí. Krám nebo oběd se dá odmítnout. */
+    private fun nameCard(m: Model, place: Place, t: Trip): View {
+        val p = ui.p
+        val card = actionCard()
+        card.addView(kicker("Pojmenujte akci", color = p.accentText))
+        card.addView(ui.one("Jak se jmenuje tahle akce?", 23f, p.text, bold = true, minSp = 18f).apply { layoutParams = ui.lp(top = 4) })
+        val block = routeBlock(t, m.places).apply { layoutParams = ui.lp(top = 14) }
+        block.background = ui.rounded(p.field, 12)
+        card.addView(block)
+        card.addView(ui.text("Název uvidíte v knize jízd a dostane ho i firma v přehledu.", 14.5f, p.muted).apply { layoutParams = ui.lp(top = 10); setPadding(ui.dp(2), 0, 0, 0) })
+        val buttons = ui.horizontal().apply { layoutParams = ui.lp(top = 14) }
+        buttons.addView(ui.weight(ui.button("Pojmenovat", Btn.PRIMARY, R.drawable.ic_edit) {
+            PlaceSheet(this, ui, place, asAction = true) { load() }.show()
+        }, 1f, 10))
+        buttons.addView(ui.weight(ui.button("Není to akce", Btn.OUTLINE) {
+            pager.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+            app.updatePlace(place.id, null, cz.kilometry.core.PlaceType.OTHER)
+            showSnack("Dobře, na toto místo se už neptáme", "Zpět") { app.updatePlace(place.id, null, cz.kilometry.core.PlaceType.UNKNOWN) }
+        }))
+        card.addView(buttons)
+        return card
+    }
+
     private fun homeCard(): View {
         val p = ui.p
         val card = actionCard()
@@ -616,7 +649,7 @@ class MainActivity : Activity() {
         val z = ZoneId.systemDefault()
         val trips = m.summary.trips.take(200)
         val title = "Jízdy v ${Words.monthLocative(m.summary.month)}"
-        val over = Format.monthName(m.summary.month).replaceFirstChar { it.uppercase() } + " · ${Format.km(m.summary.workM)} km pracovně"
+        val over = "${Format.km(m.summary.workM)} km pracovně"
         if (trips.isEmpty()) {
             val (root, col) = page()
             col.addView(header(Format.monthName(m.summary.month).replaceFirstChar { it.uppercase() }, title))
@@ -664,7 +697,7 @@ class MainActivity : Activity() {
                             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ui.dp(dayH.toInt()))
                         }
                         h.addView(ui.weight(ui.text(Words.dayHeader(it.day), 14.5f, p.text, bold = true, lines = 1)))
-                        if (it.workM > 0) h.addView(ui.tabular(ui.text("${Format.km(it.workM)} km", 14.5f, p.muted, lines = 1)).apply { typeface = ui.medium })
+                        if (it.workM > 0) h.addView(ui.tabular(ui.text("${Format.km(it.workM)} km pracovně", 14f, p.muted, lines = 1)).apply { typeface = ui.medium })
                         card.addView(h)
                     }
                     is Item.Row -> {
@@ -717,21 +750,29 @@ class MainActivity : Activity() {
         })
         row.addView(View(this).apply {
             background = ui.rounded(barColor, 2)
-            layoutParams = LinearLayout.LayoutParams(ui.dp(4), ui.dp(34)).apply { marginStart = ui.dp(4); marginEnd = ui.dp(14) }
+            layoutParams = LinearLayout.LayoutParams(ui.dp(4), ui.dp(38)).apply { marginStart = ui.dp(4); marginEnd = ui.dp(14) }
         })
+        // odkud a kam pod sebou – názvy akcí se nezkracují zbytečně
+        val dim = t.tripClass == TripClass.PRIVATE
         val col = ui.vertical()
-        col.addView(ui.text(route(t, places), 15.5f, if (t.tripClass == TripClass.PRIVATE) p.muted else p.text, bold = true, lines = 1))
-        col.addView(ui.text(word + if (t.gapCount > 0) " · slabé GPS" else "", 14f, wordColor, lines = 1).apply {
+        col.addView(ui.text(place(t.startPlaceId, places), 14f, p.muted, lines = 1))
+        col.addView(ui.text("→ " + place(t.endPlaceId, places), 15.5f, if (dim) p.muted else p.text, bold = true, lines = 1).apply { layoutParams = ui.lp(top = 1) })
+        row.addView(ui.weight(col, endDp = 10))
+        val right = ui.vertical().apply { gravity = Gravity.END }
+        right.addView(ui.tabular(ui.text("${Format.km(t.distanceM)} km", 16f, if (dim) p.muted else p.text, lines = 1)).apply { typeface = ui.semibold; gravity = Gravity.END })
+        right.addView(ui.text(word + if (t.gapCount > 0) " · GPS" else "", 13f, wordColor, lines = 1).apply {
             typeface = if (t.tripClass == TripClass.UNCLASSIFIED) ui.semibold else ui.regular
+            gravity = Gravity.END
             layoutParams = ui.lp(top = 1)
         })
-        row.addView(ui.weight(col, endDp = 10))
-        row.addView(ui.tabular(ui.text("${Format.km(t.distanceM)} km", 16f, if (t.tripClass == TripClass.PRIVATE) p.muted else p.text, lines = 1)).apply { typeface = ui.semibold })
+        row.addView(right)
         return row
     }
 
     private fun route(t: Trip, places: Map<Long, Place>) =
-        "${Notifications.placeLabel(t.startPlaceId?.let { places[it] })} → ${Notifications.placeLabel(t.endPlaceId?.let { places[it] })}"
+        "${place(t.startPlaceId, places)} → ${place(t.endPlaceId, places)}"
+
+    private fun place(id: Long?, places: Map<Long, Place>) = Notifications.placeLabel(id?.let { places[it] }, places.values)
 
     // ------------------------------------------------------------------------------------ 3. Odesílání
 
@@ -835,7 +876,7 @@ class MainActivity : Activity() {
         val pending = last?.pending?.size ?: 0
         for (t in tabs) {
             val on = t.tab == active
-            t.pill.background = if (on) ui.rounded(p.accent, 2) else null
+            t.pill.background = if (on) ui.rounded(p.text, 2) else null
             t.icon.imageTintList = ColorStateList.valueOf(if (on) p.text else p.muted)
             t.label.setTextColor(if (on) p.text else p.muted)
             t.label.typeface = if (on) ui.semibold else ui.medium
@@ -881,6 +922,22 @@ object Words {
     private val GEN = arrayOf("ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince")
     private val LOC = arrayOf("lednu", "únoru", "březnu", "dubnu", "květnu", "červnu", "červenci", "srpnu", "září", "říjnu", "listopadu", "prosinci")
     private val DAYS = arrayOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle")
+
+    /** Pozdrav podle denní doby, s oslovením (Jan → Honzo). Neznámé jméno se neskloňuje – jen pozdrav. */
+    fun greeting(fullName: String, hour: Int = java.time.LocalTime.now().hour): String {
+        val hi = when (hour) { in 4..9 -> "Dobré ráno"; in 10..17 -> "Dobrý den"; else -> "Dobrý večer" }
+        val first = fullName.trim().substringBefore(' ')
+        val voc = VOCATIVE[first] ?: return hi
+        return "$hi, $voc"
+    }
+
+    private val VOCATIVE = mapOf(
+        "Jan" to "Honzo", "Honza" to "Honzo", "Petr" to "Petře", "Pavel" to "Pavle", "Tomáš" to "Tomáši",
+        "Lukáš" to "Lukáši", "Martin" to "Martine", "Jakub" to "Kubo", "Josef" to "Pepo", "Jiří" to "Jirko",
+        "Michal" to "Michale", "David" to "Davide", "Ondřej" to "Ondro", "Karel" to "Karle", "Milan" to "Milane",
+        "Václav" to "Václave", "Roman" to "Romane", "Zdeněk" to "Zdeňku", "Marek" to "Marku", "Filip" to "Filipe",
+        "Radek" to "Radku", "Daniel" to "Dane", "Vojtěch" to "Vojto", "Adam" to "Adame", "Miroslav" to "Mirku",
+    )
 
     fun monthGenitive(m: Int) = GEN[m - 1]
     fun monthLocative(m: YearMonth) = LOC[m.monthValue - 1]
