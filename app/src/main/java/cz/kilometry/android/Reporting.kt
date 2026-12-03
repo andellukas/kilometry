@@ -102,7 +102,7 @@ object Reporting {
                     Notifications.alert(
                         ctx, Notifications.ID_ALERT_REPORT,
                         "Zítra ráno odchází přehled kilometrů",
-                        "U ${if (n == 1) "1 jízdy" else "$n jízd"} ještě nevíme, jestli byla pracovní. Otevřete aplikaci a klepněte na Pracovní nebo Soukromá.",
+                        "U ${if (n == 1) "1 jízdy" else "$n jízd"} ještě nevíme, jestli byla pracovní. Otevři aplikaci a klepni na Pracovní nebo Soukromá.",
                     )
                 }
             } finally {

@@ -22,12 +22,12 @@ check() { adb logcat -d >> $LOG; adb logcat -c; adb shell pidof $PKG >/dev/null 
 
 adb install -r "$REL"; adb logcat -c
 adb shell am start -W -n $ACT; sleep 8; check "první spuštění"
-ui_has "Dokončete nastavení" && echo "OK: průvodce nastavením"
+ui_has "Dokonči nastavení" && echo "OK: průvodce nastavením"
 shot 1-pruvodce
 grant; adb shell am force-stop $PKG
 adb shell am start -W -n $ACT; sleep 10; check "s oprávněními"
 ui_has "Vše funguje" && echo "OK: Vše funguje"
-ui_has "Dokončete nastavení" && echo "CHYBA: průvodce nezmizel" || echo "OK: průvodce po dokončení zmizel"
+ui_has "Dokonči nastavení" && echo "CHYBA: průvodce nezmizel" || echo "OK: průvodce po dokončení zmizel"
 adb shell dumpsys activity services $PKG | grep -q "isForeground=true" && echo "OK: sledování běží na pozadí"
 tap_desc "Nastavení"; sleep 3; check "nastavení"; ui_has "Jan Wáclav" && echo "OK: přednastavené jméno"
 adb shell input keyevent KEYCODE_BACK; sleep 1

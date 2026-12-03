@@ -128,7 +128,7 @@ class PlaceSheet(
             b.addView(ui.helper("Cesty domů a na akce jsou pracovní, cesty v okolí akce (krám, oběd) soukromé."))
         }
         sheet.footer.addView(ui.button("Uložit") {
-            if (asAction && name.text.isBlank()) { name.error = "Napište název akce"; return@button }
+            if (asAction && name.text.isBlank()) { name.error = "Napiš název akce"; return@button }
             val type = types.getOrNull(selected()) ?: PlaceType.UNKNOWN
             App.get(a).updatePlace(place.id, name.text.toString(), type)
             sheet.dismiss()
@@ -159,24 +159,24 @@ class SettingsSheet(private val a: Activity, private val ui: Ui, private val onD
         val sheet = Sheet(a, ui, "Nastavení", full = true)
         val b = sheet.body
 
-        b.addView(ui.label("Vaše jméno"))
+        b.addView(ui.label("Tvoje jméno"))
         val employee = ui.input(v[Keys.EMPLOYEE] ?: Settings.DEFAULT_EMPLOYEE, "Jméno a příjmení",
             InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PERSON_NAME or InputType.TYPE_TEXT_FLAG_CAP_WORDS)
         b.addView(employee)
-        b.addView(ui.label("SPZ auta (nemusíte vyplňovat)"))
+        b.addView(ui.label("SPZ auta (nemusíš vyplňovat)"))
         val vehicle = ui.input(v[Keys.VEHICLE], "např. 1AB 2345", InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS)
         b.addView(vehicle)
 
         // domov je u firemní verze přednastavený – tlačítko by šlo omylem zmáčknout na stavbě
         if (Settings.PRESET_HOME == null) {
             b.addView(ui.label("Domov"))
-            b.addView(ui.helper("Jen když se přestěhujete."))
+            b.addView(ui.helper("Jen když se přestěhuješ."))
             lateinit var homeBtn: android.widget.TextView
             homeBtn = ui.button("Jsem teď doma – uložit domov", Btn.TONAL) {
                 homeBtn.text = "Zjišťuji polohu…"
                 HomeLocator.locate(a) { loc ->
                     if (loc != null) { App.get(a).setHome(loc.latitude, loc.longitude); homeBtn.text = "Domov uložen" }
-                    else homeBtn.text = "Nepodařilo se – zkuste to venku"
+                    else homeBtn.text = "Nepodařilo se – zkus to venku"
                 }
             }.apply { layoutParams = ui.lp(top = 10) }
             b.addView(homeBtn)

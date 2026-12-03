@@ -15,19 +15,19 @@ import android.os.PowerManager
  */
 enum class Requirement(val title: String, val text: String, val action: String) {
     LOCATION(
-        "Poloha", "Aplikace potřebuje vědět, kde jste, aby mohla počítat kilometry.", "Povolit polohu",
+        "Poloha", "Aplikace potřebuje vědět, kde jsi, aby mohla počítat kilometry.", "Povolit polohu",
     ),
     BACKGROUND_LOCATION(
-        "Poloha i v kapse", "Aby to fungovalo, i když je telefon zamčený. Na další obrazovce vyberte „Povolit vždy“.", "Povolit vždy",
+        "Poloha i v kapse", "Aby to fungovalo, i když je telefon zamčený. Na další obrazovce vyber „Povolit vždy“.", "Povolit vždy",
     ),
     NOTIFICATIONS(
-        "Upozornění", "Po jízdě se vás zeptáme, jestli byla pracovní. Stačí jedno klepnutí.", "Povolit upozornění",
+        "Upozornění", "Po jízdě se tě zeptáme, jestli byla pracovní. Stačí jedno klepnutí.", "Povolit upozornění",
     ),
     BATTERY(
         "Běh na pozadí", "Aby telefon aplikaci kvůli šetření baterie nevypínal.", "Povolit běh na pozadí",
     ),
     GPS_OFF(
-        "Poloha v telefonu je vypnutá", "Zapněte polohu (GPS), jinak se jízdy nezapisují.", "Zapnout polohu",
+        "Poloha v telefonu je vypnutá", "Zapni polohu (GPS), jinak se jízdy nezapisují.", "Zapnout polohu",
     ),
     EMAIL(
         "Komu posílat přehled", "Ještě není nastaveno, kam se má každý měsíc poslat přehled kilometrů.", "Nastavit",

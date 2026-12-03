@@ -51,8 +51,8 @@ object Settings {
     fun plainError(e: String?): String = when {
         e == null -> "Odešle se, jakmile to půjde."
         e.contains("není nastaveno", true) -> "Firma ještě nedokončila nastavení odesílání – přehled odejde hned potom."
-        e.contains("Přihlášení", true) || e.contains("535") -> "Odesílací e-mail firmy nepřijal heslo. Dejte prosím vědět v kanceláři."
+        e.contains("Přihlášení", true) || e.contains("535") -> "Odesílací e-mail firmy nepřijal heslo. Dej prosím vědět v kanceláři."
         e.contains("spojení", true) || e.contains("connect", true) || e.contains("host", true) -> "Telefon nemá internet. Odešle se, jakmile bude připojení."
-        else -> "Zkusí se to znovu automaticky. Kdyby to trvalo déle než den, dejte vědět v kanceláři."
+        else -> "Zkusí se to znovu automaticky. Kdyby to trvalo déle než den, dej vědět v kanceláři."
     }
 }
