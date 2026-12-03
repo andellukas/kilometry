@@ -43,6 +43,7 @@ object Reporting {
                 val delivery = ReportDelivery(
                     store, { cfg, msg -> client().send(cfg, msg) }, { Settings.smtpConfig(store) },
                     accountant = { Settings.ACCOUNTANT },
+                    accountantCopy = { Settings.DISPLAY_EMAIL },
                 )
                 val res = delivery.deliverDue(retryTransientNow, force)
                 if (res.sent.isNotEmpty() || res.pending == 0) Notifications.cancel(ctx, Notifications.ID_ALERT_REPORT)

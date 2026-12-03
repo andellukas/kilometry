@@ -16,6 +16,8 @@ object Settings {
     val DEFAULT_EMPLOYEE: String = BuildConfig.KM_EMPLOYEE
     /** Účetní, které chodí krátký e-mail se součtem km (z firemního e-mailu, jménem firmy). */
     val ACCOUNTANT: String = BuildConfig.KM_MAIL_ACCOUNTANT
+    /** Samotná e-mailová adresa účetní (bez jména) pro zobrazení. */
+    val ACCOUNTANT_EMAIL: String = cz.kilometry.core.SmtpConfig.address(BuildConfig.KM_MAIL_ACCOUNTANT)
     val SIGNATURE: String = BuildConfig.KM_SIGNATURE
     /** Narozeniny zaměstnance (pro přání), nebo null. */
     fun birthday(): java.time.LocalDate? = runCatching { java.time.LocalDate.parse(BuildConfig.KM_EMPLOYEE_BIRTHDAY) }.getOrNull()

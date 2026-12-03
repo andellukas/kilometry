@@ -240,6 +240,21 @@ class DeliveryTest {
     }
 
     @Test
+    fun accountant_getsVisibleCopyToCompany() {
+        val s = storeWithData("2026-11")
+        s.insertTrip(Trip(0, at(2026, 11, 3, 16, 0), at(2026, 11, 3, 17, 0), 49.0, 16.0, 49.1, 16.1, distanceM = 5_000.0, tripClass = TripClass.WORK))
+        ReportQueue(s, { PRAGUE }, { ucetni }, { "Lukáš Anděl" }).prepareDue(at(2026, 12, 1, 7, 0))
+        val sent = ArrayList<Pair<SmtpConfig, MailMessage>>()
+        val d = ReportDelivery(s, { c, m -> sent += c to m }, { cfg }, { at(2026, 12, 1, 7, 0) }, { PRAGUE }, { ucetni }, { "info@vyskovepraceandel.cz" })
+        d.deliverDue(); d.deliverDue(force = true)
+        val acc = sent.single { it.second.subject.startsWith("km ") }
+        assertEquals("účetní má viditelnou kopii na firmu", listOf("info@vyskovepraceandel.cz"), acc.first.cc)
+        assertTrue("Cc je v hlavičce e-mailu", Mime.build(acc.first, acc.second).contains("Cc: info@vyskovepraceandel.cz"))
+        // firemní přehled žádnou kopii nemá
+        assertTrue(sent.single { !it.second.subject.startsWith("km ") }.first.cc.isEmpty())
+    }
+
+    @Test
     fun accountant_notCreatedForOldMonthsOrWhenDisabled() {
         val s = storeWithData("2026-10")
         ReportQueue(s, { PRAGUE }).prepareDue(at(2026, 12, 1, 7, 0))
