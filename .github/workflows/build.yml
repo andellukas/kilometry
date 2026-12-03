@@ -35,6 +35,29 @@ jobs:
             echo "::warning::Secret KM_KEYSTORE_BASE64 není nastaven – APK bude podepsáno ladicím klíčem."
           fi
 
+      - name: Kontrola odesílání e-mailu (přihlášení ke Gmailu)
+        env:
+          KM_SMTP_PASSWORD: ${{ secrets.KM_SMTP_PASSWORD }}
+          SEND_TEST: ${{ contains(github.event.head_commit.message, '[test-email]') }}
+        run: |
+          if [ -z "$KM_SMTP_PASSWORD" ]; then echo "::warning::KM_SMTP_PASSWORD není nastaveno – přehledy se nebudou odesílat."; exit 0; fi
+          python3 - <<'PY'
+          import os, smtplib, ssl
+          from email.message import EmailMessage
+          user = "vyskovepraceandel@gmail.com"
+          pw = os.environ["KM_SMTP_PASSWORD"].replace(" ", "")
+          with smtplib.SMTP_SSL("smtp.gmail.com", 465, context=ssl.create_default_context(), timeout=30) as s:
+              s.login(user, pw)
+              print("Přihlášení ke Gmailu: OK")
+              if os.environ.get("SEND_TEST") == "true":
+                  m = EmailMessage()
+                  m["From"] = user; m["To"] = user
+                  m["Subject"] = "Pracovní km – zkouška odesílání"
+                  m.set_content("Odesílání měsíčních přehledů z aplikace Pracovní km funguje.\nPřehled za každý měsíc přijde automaticky 1. den následujícího měsíce v 7:00.")
+                  s.send_message(m)
+                  print("Zkušební e-mail odeslán")
+          PY
+
       - name: Testy a sestavení
         env:
           KM_KEYSTORE_PASSWORD: ${{ secrets.KM_KEYSTORE_PASSWORD }}
