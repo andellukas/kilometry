@@ -162,6 +162,7 @@ class MainActivity : Activity() {
         app.addListener(listener)
         if (Health.canTrack(this)) TrackingService.start(this)
         Reporting.run(this)
+        Celebrate.check(this)
         load()
     }
 
@@ -264,7 +265,18 @@ class MainActivity : Activity() {
         val row = ui.horizontal().apply { layoutParams = ui.lp(top = 6) }
         val col = ui.vertical()
         col.addView(ui.caption(over))
-        col.addView(ui.one(title, 29f, p.text, bold = true, minSp = 21f).apply { layoutParams = ui.lp(top = 0) })
+        // velikost podle délky (automatické zmenšování se ve váženém řádku nechová spolehlivě);
+        // dlouhé přání k narozeninám se vejde na jeden řádek v úzkém řezu písma
+        val (tsize, cond) = when {
+            title.length <= 16 -> 29f to false
+            title.length <= 26 -> 23f to false
+            title.length <= 36 -> 19f to true
+            else -> 15f to true
+        }
+        col.addView(ui.text(title, tsize, p.text, bold = true, lines = 1).apply {
+            if (cond) typeface = ui.condensed
+            layoutParams = ui.lp(top = 0)
+        })
         row.addView(ui.weight(col, endDp = 12))
         if (right != null) row.addView(right)
         return row
@@ -276,7 +288,7 @@ class MainActivity : Activity() {
         val (root, col) = page()
         // malý displej: menší tachometr a odkaz na odesílání jen když není nic jiného na práci
         val compact = pageHeightDp() < 640
-        col.addView(header(Words.today(LocalDate.now()), Words.greeting(m.employee),
+        col.addView(header(Words.today(LocalDate.now()), cz.kilometry.core.Celebrations.greeting(m.employee, LocalDate.now(), Settings.birthday()),
             ui.iconButton(R.drawable.ic_settings, "Nastavení", ui.p.muted) { SettingsSheet(this, ui) { load() }.show() }))
         col.addView(hero(m, compact, roomy = pageHeightDp() > 700))
         val calm = m.setupDone && m.gpsOn && !m.driving && m.pending.isEmpty() && m.homeSet && m.toName == null
@@ -922,22 +934,6 @@ object Words {
     private val GEN = arrayOf("ledna", "února", "března", "dubna", "května", "června", "července", "srpna", "září", "října", "listopadu", "prosince")
     private val LOC = arrayOf("lednu", "únoru", "březnu", "dubnu", "květnu", "červnu", "červenci", "srpnu", "září", "říjnu", "listopadu", "prosinci")
     private val DAYS = arrayOf("Pondělí", "Úterý", "Středa", "Čtvrtek", "Pátek", "Sobota", "Neděle")
-
-    /** Pozdrav podle denní doby, s oslovením (Jan → Honzo). Neznámé jméno se neskloňuje – jen pozdrav. */
-    fun greeting(fullName: String, hour: Int = java.time.LocalTime.now().hour): String {
-        val hi = when (hour) { in 4..9 -> "Dobré ráno"; in 10..17 -> "Dobrý den"; else -> "Dobrý večer" }
-        val first = fullName.trim().substringBefore(' ')
-        val voc = VOCATIVE[first] ?: return hi
-        return "$hi, $voc"
-    }
-
-    private val VOCATIVE = mapOf(
-        "Jan" to "Honzo", "Honza" to "Honzo", "Petr" to "Petře", "Pavel" to "Pavle", "Tomáš" to "Tomáši",
-        "Lukáš" to "Lukáši", "Martin" to "Martine", "Jakub" to "Kubo", "Josef" to "Pepo", "Jiří" to "Jirko",
-        "Michal" to "Michale", "David" to "Davide", "Ondřej" to "Ondro", "Karel" to "Karle", "Milan" to "Milane",
-        "Václav" to "Václave", "Roman" to "Romane", "Zdeněk" to "Zdeňku", "Marek" to "Marku", "Filip" to "Filipe",
-        "Radek" to "Radku", "Daniel" to "Dane", "Vojtěch" to "Vojto", "Adam" to "Adame", "Miroslav" to "Mirku",
-    )
 
     fun monthGenitive(m: Int) = GEN[m - 1]
     fun monthLocative(m: YearMonth) = LOC[m.monthValue - 1]

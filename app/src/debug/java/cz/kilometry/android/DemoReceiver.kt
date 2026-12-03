@@ -41,3 +41,14 @@ class DemoReceiver : BroadcastReceiver() {
         app.notifyChanged()
     }
 }
+
+/** Jen ladicí: vynutí přání (svátek / narozeniny) pro ověření oznámení. */
+class CelebrateReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(c: android.content.Context, intent: android.content.Intent) {
+        val today = when (intent.getStringExtra("kind")) {
+            "birthday" -> java.time.LocalDate.of(2027, 3, 2)
+            else -> java.time.LocalDate.of(2026, 6, 24)   // Janův svátek
+        }
+        Celebrate.check(c, today = today, hour = 9, force = true)
+    }
+}

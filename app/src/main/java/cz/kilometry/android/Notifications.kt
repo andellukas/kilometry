@@ -18,10 +18,12 @@ object Notifications {
     const val CH_STATUS = "status"
     const val CH_TRIPS = "trips"
     const val CH_ALERTS = "alerts"
+    const val CH_CELEBRATE = "celebrate"
 
     const val ID_STATUS = 1
     const val ID_ALERT_TRACKING = 2
     const val ID_ALERT_REPORT = 3
+    const val ID_CELEBRATE = 4
     private const val ID_TRIP_BASE = 1000
     private const val BRAND = 0xFFF05A22.toInt()
 
@@ -43,6 +45,26 @@ object Notifications {
                 description = "Když něco nefunguje"
             }
         )
+        nm.createNotificationChannel(
+            NotificationChannel(CH_CELEBRATE, "Přání", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Přání k svátku a k narozeninám"
+                setShowBadge(true)
+            }
+        )
+    }
+
+    fun celebrate(c: Context, wish: cz.kilometry.core.Celebrations.Wish) {
+        val n = Notification.Builder(c, CH_CELEBRATE)
+            .setSmallIcon(R.drawable.ic_stat)
+            .setColor(BRAND)
+            .setContentTitle(wish.title)
+            .setContentText(wish.text)
+            .setStyle(Notification.BigTextStyle().bigText(wish.text))
+            .setContentIntent(openApp(c))
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_SOCIAL)
+            .build()
+        notify(c, ID_CELEBRATE, n)
     }
 
     private fun openApp(c: Context): PendingIntent = PendingIntent.getActivity(
