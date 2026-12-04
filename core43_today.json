@@ -1,7 +1,7 @@
 {
- "updatedAt": "2026-12-04T14:35:44.326807Z",
+ "updatedAt": "2026-12-04T14:38:15.371313Z",
  "version": "core43-v1.0",
- "startersUpdatedAt": "2026-11-30T10:32:26.027242+00:00",
+ "startersUpdatedAt": "2026-12-04T14:38:15.230210+00:00",
  "games": [
   {
    "gameId": 2026020460,
@@ -9,7 +9,7 @@
    "kickoff": "2026-12-05T00:00:00Z",
    "away": "SJS",
    "home": "NYI",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 2.785,
@@ -20,11 +20,11 @@
     "b2bHome": true,
     "goalieAway": {
      "status": "projected",
-     "name": "Alex Nedeljkovic",
-     "goalieId": "8477968",
-     "gsax": -4.0,
-     "shots": 362.0,
-     "gsaxPerShot": -0.01105
+     "name": "Yaroslav Askarov",
+     "goalieId": "8482137",
+     "gsax": -0.01,
+     "shots": 573.0,
+     "gsaxPerShot": -2e-05
     },
     "goalieHome": {
      "status": "projected",
@@ -49,17 +49,17 @@
    },
    "core43": {
     "lambdaAway": 2.53,
-    "lambdaHome": 3.656,
-    "regAway": 0.2537,
-    "regDraw": 0.1492,
-    "regHome": 0.597,
-    "winAway": 0.3253,
-    "winHome": 0.6746,
-    "over5_5": 0.5836,
+    "lambdaHome": 3.597,
+    "regAway": 0.2604,
+    "regDraw": 0.1513,
+    "regHome": 0.5882,
+    "winAway": 0.333,
+    "winHome": 0.6669,
+    "over5_5": 0.5744,
     "likelyScore": "2:3",
     "version": "core43-v1.0"
    },
-   "sha256": "bba0c1582d318a5cee24b819118506b37c146159ce421479760f145d5be3c74e"
+   "sha256": "c80dbf137d868687a08352758fc132ac274d282c03de4853aa3e17c2df66608f"
   },
   {
    "gameId": 2026020461,
@@ -67,7 +67,7 @@
    "kickoff": "2026-12-05T01:00:00Z",
    "away": "CHI",
    "home": "STL",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 2.9,
@@ -125,7 +125,7 @@
    "kickoff": "2026-12-05T02:00:00Z",
    "away": "BUF",
    "home": "VAN",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.737,
@@ -183,7 +183,7 @@
    "kickoff": "2026-12-05T03:00:00Z",
    "away": "SEA",
    "home": "ANA",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.493,
@@ -194,9 +194,11 @@
     "b2bHome": false,
     "goalieAway": {
      "status": "projected",
-     "name": "Nikke Kokko",
-     "goalieId": "8483668",
-     "gsaxPerShot": null
+     "name": "Joey Daccord",
+     "goalieId": "8478916",
+     "gsax": 0.37,
+     "shots": 369.0,
+     "gsaxPerShot": 0.001
     },
     "goalieHome": {
      "status": "projected",
@@ -221,17 +223,17 @@
    },
    "core43": {
     "lambdaAway": 3.319,
-    "lambdaHome": 3.69,
-    "regAway": 0.3691,
-    "regDraw": 0.1522,
-    "regHome": 0.4785,
-    "winAway": 0.4422,
-    "winHome": 0.5576,
-    "over5_5": 0.7003,
+    "lambdaHome": 3.684,
+    "regAway": 0.3699,
+    "regDraw": 0.1523,
+    "regHome": 0.4776,
+    "winAway": 0.443,
+    "winHome": 0.5568,
+    "over5_5": 0.6996,
     "likelyScore": "3:3",
     "version": "core43-v1.0"
    },
-   "sha256": "487d3504dd4f98821f0a2ada182b9d71853b8e2af6e5e91cf535af3b49eb9645"
+   "sha256": "11e18b7781bb83c48ddee6515dedf940e3f154df6ec1130f9085d8a6a89e9d9c"
   },
   {
    "gameId": 2026020464,
@@ -239,7 +241,7 @@
    "kickoff": "2026-12-05T18:00:00Z",
    "away": "DET",
    "home": "BOS",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 2.676,
@@ -297,7 +299,7 @@
    "kickoff": "2026-12-05T18:00:00Z",
    "away": "FLA",
    "home": "MTL",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.121,
@@ -355,7 +357,7 @@
    "kickoff": "2026-12-05T19:00:00Z",
    "away": "CBJ",
    "home": "NSH",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 2.716,
@@ -413,7 +415,7 @@
    "kickoff": "2026-12-05T20:00:00Z",
    "away": "NJD",
    "home": "PIT",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.682,
@@ -471,7 +473,7 @@
    "kickoff": "2026-12-05T20:30:00Z",
    "away": "WSH",
    "home": "CGY",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.397,
@@ -490,11 +492,11 @@
     },
     "goalieHome": {
      "status": "projected",
-     "name": "Dustin Wolf",
-     "goalieId": "8481692",
-     "gsax": -3.83,
-     "shots": 461.0,
-     "gsaxPerShot": -0.00831
+     "name": "Devin Cooley",
+     "goalieId": "8482445",
+     "gsax": 6.25,
+     "shots": 382.0,
+     "gsaxPerShot": 0.01636
     }
    },
    "core31": {
@@ -510,18 +512,18 @@
     "version": "core31-rekonstrukce-v1"
    },
    "core43": {
-    "lambdaAway": 3.361,
+    "lambdaAway": 3.216,
     "lambdaHome": 2.947,
-    "regAway": 0.4839,
-    "regDraw": 0.1603,
-    "regHome": 0.3558,
-    "winAway": 0.5608,
-    "winHome": 0.4391,
-    "over5_5": 0.6024,
+    "regAway": 0.4605,
+    "regDraw": 0.1634,
+    "regHome": 0.3761,
+    "winAway": 0.5389,
+    "winHome": 0.461,
+    "over5_5": 0.5801,
     "likelyScore": "3:2",
     "version": "core43-v1.0"
    },
-   "sha256": "d844963d10a67c48816350f042e516d8c07bb99dcd977bd70094cc5cd72b4db9"
+   "sha256": "527b9877b19a4493925f7856ec0d6d240b82c8fa097c378e1fded673d1c79b2c"
   },
   {
    "gameId": 2026020469,
@@ -529,7 +531,7 @@
    "kickoff": "2026-12-06T00:00:00Z",
    "away": "TBL",
    "home": "OTT",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.152,
@@ -587,7 +589,7 @@
    "kickoff": "2026-12-06T00:00:00Z",
    "away": "COL",
    "home": "NYR",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.464,
@@ -645,7 +647,7 @@
    "kickoff": "2026-12-06T00:00:00Z",
    "away": "TOR",
    "home": "CAR",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 2.606,
@@ -703,7 +705,7 @@
    "kickoff": "2026-12-06T00:00:00Z",
    "away": "WPG",
    "home": "VGK",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.05,
@@ -761,7 +763,7 @@
    "kickoff": "2026-12-06T01:00:00Z",
    "away": "PHI",
    "home": "MIN",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 2.516,
@@ -819,7 +821,7 @@
    "kickoff": "2026-12-06T03:00:00Z",
    "away": "UTA",
    "home": "LAK",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.331,
@@ -838,11 +840,11 @@
     },
     "goalieHome": {
      "status": "projected",
-     "name": "Darcy Kuemper",
-     "goalieId": "8475311",
-     "gsax": -5.7,
-     "shots": 459.0,
-     "gsaxPerShot": -0.01242
+     "name": "Anton Forsberg",
+     "goalieId": "8476341",
+     "gsax": -2.37,
+     "shots": 258.0,
+     "gsaxPerShot": -0.00919
     }
    },
    "core31": {
@@ -858,18 +860,18 @@
     "version": "core31-rekonstrukce-v1"
    },
    "core43": {
-    "lambdaAway": 3.374,
+    "lambdaAway": 3.336,
     "lambdaHome": 3.619,
-    "regAway": 0.387,
-    "regDraw": 0.1532,
-    "regHome": 0.4596,
-    "winAway": 0.4605,
-    "winHome": 0.5393,
-    "over5_5": 0.6982,
+    "regAway": 0.3812,
+    "regDraw": 0.1534,
+    "regHome": 0.4652,
+    "winAway": 0.4548,
+    "winHome": 0.545,
+    "over5_5": 0.6934,
     "likelyScore": "3:3",
     "version": "core43-v1.0"
    },
-   "sha256": "2fb949f92ca6d71820b49a740602600905a736e17f5ca71801311f82694136b4"
+   "sha256": "95c904d1bff8e9d246db79b790357a1c3633c75e1c473b0aca1cb3a6c548c6f7"
   },
   {
    "gameId": 2026020475,
@@ -877,7 +879,7 @@
    "kickoff": "2026-12-06T03:00:00Z",
    "away": "DAL",
    "home": "VAN",
-   "predictionAt": "2026-12-04T14:35:44.326807Z",
+   "predictionAt": "2026-12-04T14:38:15.371313Z",
    "inputs": {
     "base": {
      "seasonAway": 3.665,

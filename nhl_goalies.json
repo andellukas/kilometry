@@ -1,6 +1,6 @@
 {
-  "updatedAt": "2026-12-04T14:35:44.231219+00:00",
-  "rostersUpdatedAt": "2026-12-04T14:35:11.002995+00:00",
+  "updatedAt": "2026-12-04T14:38:15.266854+00:00",
+  "rostersUpdatedAt": "2026-12-04T14:37:51.209637+00:00",
   "projectionDate": "2026-12-04",
   "teamCount": 32,
   "goalieCount": 72,
@@ -34,9 +34,8 @@
       "team": "CHI",
       "teamKey": "blackhawks",
       "playerId": 8481519,
-      "starterStatus": "projected",
-      "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterStatus": "unknown",
+      "starterGameDate": null
     },
     {
       "name": "Jet Greaves",
@@ -69,7 +68,7 @@
       "playerId": 8480981,
       "starterStatus": "projected",
       "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterSource": "https://www.rotowire.com/hockey/starting-goalies.php?view=teams"
     },
     {
       "name": "Michael DiPietro",
@@ -126,7 +125,7 @@
       "playerId": 8482447,
       "starterStatus": "projected",
       "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterSource": "https://www.rotowire.com/hockey/starting-goalies.php?view=teams"
     },
     {
       "name": "Charlie Lindgren",
@@ -173,9 +172,8 @@
       "team": "ANA",
       "teamKey": "ducks",
       "playerId": 8476316,
-      "starterStatus": "projected",
-      "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterStatus": "unknown",
+      "starterGameDate": null
     },
     {
       "name": "Lukas Dostal",
@@ -312,7 +310,7 @@
       "playerId": 8478916,
       "starterStatus": "projected",
       "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterSource": "https://www.rotowire.com/hockey/starting-goalies.php?view=teams"
     },
     {
       "name": "Philipp Grubauer",
@@ -511,9 +509,8 @@
       "team": "BUF",
       "teamKey": "sabres",
       "playerId": 8480045,
-      "starterStatus": "projected",
-      "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterStatus": "unknown",
+      "starterGameDate": null
     },
     {
       "name": "Alex Lyon",
@@ -546,7 +543,7 @@
       "playerId": 8482137,
       "starterStatus": "projected",
       "starterGameDate": "2026-12-04",
-      "starterSource": "https://themorningpuck.com/starting-goalies"
+      "starterSource": "https://www.rotowire.com/hockey/starting-goalies.php?view=teams"
     },
     {
       "name": "Alex Nedeljkovic",
